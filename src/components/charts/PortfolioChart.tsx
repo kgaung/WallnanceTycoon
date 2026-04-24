@@ -428,11 +428,7 @@ export default function PortfolioChart({
               segments={isSmallScreen ? 3 : 4}
               withVerticalLabels={true}
               withHorizontalLabels={true}
-              onDataPointClick={(p) => {
-                // small interactive feedback — could show a tooltip / selected value
-                // keep minimal for now
-                console.log('point', p);
-              }}
+              onDataPointClick={() => {}}
             />
           ) : (
             <LineChart

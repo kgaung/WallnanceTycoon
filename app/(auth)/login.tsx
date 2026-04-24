@@ -38,8 +38,6 @@ export default function LoginScreen() {
   const handleLoadGame = async () => {
     const data = await AsyncStorage.getItem('gameData');
     if (data) {
-      const parsed = JSON.parse(data);
-      console.log('Loaded Game:', parsed);
       router.replace('./tabs');
     }
   };
