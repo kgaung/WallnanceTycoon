@@ -1,5 +1,3 @@
-console.log("Loading: app/(tabs)/index.tsx");
-
 import { View, Text, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { ChartLine as LineChart, Users } from 'lucide-react-native';

@@ -32,7 +32,7 @@ npx expo start
 **Requirements**
 - Node.js & npm
 - Expo CLI (`npm install -g expo-cli`)
-- React Native 0.79.3, Expo SDK 53+
+- React Native 0.79.4, Expo SDK 53+
 - Expo Go (iOS/Android) for mobile preview
 
 ---
@@ -105,7 +105,6 @@ We welcome:
 
 ## 👑 Creator’s Note
 
-Wallnance Tycoon isn't just a game — it’s a playground for financial literacy. Gamify the grind. Flip coins. Think smart.
 Wallnance Tycoon isn't just a game — it’s a playground for financial literacy. Gamify the grind. Flip coins. Think smart.
 
 **Start Poor. Stay Smart. Get Rich.**  

@@ -95,7 +95,6 @@ export function useMarketNews() {
   };
 
   const generateNews = async (count: number) => {
-    console.log("Generating market news:", count);
     const newItems: NewsItem[] = [];
 
     for (let i = 0; i < count; i++) {

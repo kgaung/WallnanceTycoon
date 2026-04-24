@@ -1,5 +1,3 @@
-console.log("Loading: app/(tabs)/_layout.tsx");
-
 import { Tabs } from 'expo-router';
 import { StyleSheet, View, Text, useWindowDimensions, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

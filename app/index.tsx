@@ -1,5 +1,3 @@
-console.log("Loading: app/index.tsx");
-
 import { useEffect } from 'react';
 import { router } from 'expo-router';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
