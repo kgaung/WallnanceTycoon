@@ -300,11 +300,17 @@ export default function SettingsScreen() {
         <View style={[styles.settingsSection, isSmallScreen && styles.settingsSectionSmall]}>
           <TouchableOpacity
             style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
-            onPress={async () => {
-              await AsyncStorage.removeItem('profileName');
-              await AsyncStorage.removeItem('gameState');
-              setUsername('');
-              router.replace('/login');
+            onPress={() => {
+              (async () => {
+                try {
+                  await AsyncStorage.removeItem('profileName');
+                  await AsyncStorage.removeItem('gameState');
+                  await setUsername('');
+                  router.replace('/login');
+                } catch (error) {
+                  console.error('Logout error:', error);
+                }
+              })();
             }}
           >
             <View style={styles.settingLeft}>

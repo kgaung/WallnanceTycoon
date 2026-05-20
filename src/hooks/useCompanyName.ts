@@ -28,7 +28,8 @@ export function useCompanyName() {
   const saveCompanyName = async (name: string) => {
     try {
       if (!name || name.trim().length < 3) {
-        throw new Error('Company name must be at least 3 characters');
+        setError('Company name must be at least 3 characters');
+        return;
       }
       await AsyncStorage.setItem(COMPANY_NAME_KEY, name);
       setCompanyName(name);
@@ -36,7 +37,6 @@ export function useCompanyName() {
     } catch (error) {
       console.error('Error saving company name:', error);
       setError(error instanceof Error ? error.message : 'Failed to save company name');
-      throw error;
     }
   };
 
