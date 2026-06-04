@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity,
   ScrollView, useWindowDimensions, Alert,
@@ -6,7 +6,7 @@ import {
 import {
   BookOpen, Trophy, Target, Clock,
   CircleCheck as CheckCircle, Star, Gift,
-  Zap, TrendingUp, Coins,
+  TrendingUp, Coins,
 } from 'lucide-react-native';
 import Colors from '@/src/constants/Colors';
 import Layout from '@/src/constants/Layout';
@@ -21,6 +21,7 @@ import LessonModal from '@/src/components/learning/LessonModal';
 import AchievementNotification from '@/src/components/notifications/AchievementNotification';
 import RewardsModal from '@/src/components/rewards/RewardsModal';
 
+
 export default function LearnAndEarnScreen() {
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
@@ -32,7 +33,6 @@ export default function LearnAndEarnScreen() {
     totalLessonsCompleted,
     totalPoints,
     completeLesson,
-    completeQuiz,
     getQuestsByCategory,
     getCompletedQuests,
     getEstimatedRewards,
@@ -57,12 +57,23 @@ export default function LearnAndEarnScreen() {
   const [lessonCompleteResult, setLessonCompleteResult] = useState<any>(null);
   const [isRedeeming, setIsRedeeming] = useState(false);
 
+  // ✅ FIX 1: Refs hold stable copies so async handlers never see stale state
+  const selectedQuestRef = useRef<LearningQuest | null>(null);
+  const selectedLessonRef = useRef<LearningLesson | null>(null);
+
   useEffect(() => {
     checkDailyBonus();
   }, []);
 
+  // ✅ FIX 2: Always read live points from Zustand store directly for accurate UI
+  const liveTotalPoints = useLearningStore((s) => s.totalPoints);
+  const wlcFromPoints = Math.floor(liveTotalPoints / POINTS_TO_WLC_RATE);
+
   // ─── handleLessonPress ───────────────────────────────────────────────────────
   const handleLessonPress = (quest: LearningQuest, lesson: LearningLesson) => {
+    // ✅ FIX 3: Write to both state (for render) and ref (for async callbacks)
+    selectedQuestRef.current = quest;
+    selectedLessonRef.current = lesson;
     setSelectedQuest(quest);
     setSelectedLesson(lesson);
     setShowLessonModal(true);
@@ -70,67 +81,90 @@ export default function LearnAndEarnScreen() {
 
   // ─── handleLessonComplete ────────────────────────────────────────────────────
   const handleLessonComplete = async (lessonId: string) => {
-    if (!selectedQuest) return;
-    try {
-      const result = await completeLesson(selectedQuest.id, lessonId);
-      setLessonCompleteResult(result);
-      console.warn('⚠️ selectedQuest is null — lesson not completed!');
-      const newAchievements = await checkAchievement('lesson', totalLessonsCompleted + 1);
-      if (newAchievements.length > 0) setNewAchievement(newAchievements[0]);
-      setShowLessonModal(false);
-      if (result) setTimeout(() => setLessonCompleteResult(null), 4000);
-    } catch (error) {
-      console.error('Error completing lesson:', error);
-    }
-    return;
-  };
-   
-  // ─── handleRedeemWLC ─────────────────────────────────────────────────────────
-  const handleRedeemWLC = async () => {
-    const livePts = useLearningStore.getState().totalPoints;
-    const wlcPreview = Math.floor(livePts / POINTS_TO_WLC_RATE);
-
-    if (livePts < POINTS_TO_WLC_RATE) {
-      Alert.alert(
-        '❌ Not Enough Points',
-        `You need at least ${POINTS_TO_WLC_RATE} pts.\nYou currently have ${livePts} pts.`
-      );
+    // ✅ FIX 4: Read from ref — never null even after modal close triggers re-render
+    const quest = selectedQuestRef.current;
+    if (!quest) {
+      console.warn('⚠️ No quest selected when completing lesson');
       return;
     }
 
-    Alert.alert(
-      '🪙 Exchange Points for WLC',
-      `Exchange all ${livePts} pts for ${wlcPreview} WLC?\n\n(${POINTS_TO_WLC_RATE} pts = 1 WLC)`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Exchange',
-          onPress: async () => {
-            setIsRedeeming(true);
-            try {
-              const result = await redeemPointsForWLC(livePts);
-              if (result.success) {
-                Alert.alert('🎉 Success!', result.message);
-              } else {
-                Alert.alert('❌ Failed', result.message);
-              }
-            } catch (e) {
-              Alert.alert('Error', 'Something went wrong. Try again.');
-            } finally {
-              setIsRedeeming(false);
-            }
-          },
-        },
-      ]
-    );
+    // Close modal AFTER capturing quest ref, before async work
+    setShowLessonModal(false);
+
+    try {
+      const result = await completeLesson(quest.id, lessonId);
+      if (result) {
+        setLessonCompleteResult(result);
+        setTimeout(() => setLessonCompleteResult(null), 4000);
+      }
+      const newAchievements = await checkAchievement('lesson', totalLessonsCompleted + 1);
+      if (newAchievements?.length > 0) setNewAchievement(newAchievements[0]);
+    } catch (error) {
+      console.error('Error completing lesson:', error);
+      Alert.alert('Error', 'Could not complete lesson. Please try again.');
+    }
   };
 
+// ─── handleRedeemWLC ─────────────────────────────────────────────────────────
+const handleRedeemWLC = async () => {
+  const livePts = useLearningStore.getState().totalPoints;
+  const wlcPreview = Math.floor(livePts / POINTS_TO_WLC_RATE);
+
+  if (livePts < POINTS_TO_WLC_RATE) {
+    Alert.alert(
+      '❌ Not Enough Points',
+      `You need at least ${POINTS_TO_WLC_RATE} pts.\nYou currently have ${livePts} pts.`
+    );
+    return;
+  }
+
+  Alert.alert(
+    '🪙 Exchange Points for WLC',
+    `Exchange all ${livePts} pts for ${wlcPreview} WLC?\n\n(${POINTS_TO_WLC_RATE} pts = 1 WLC)`,
+    [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Exchange',
+        onPress: async () => {
+          setIsRedeeming(true);
+          try {
+            // Step 1: Deduct points + save to AsyncStorage
+            const wlcEarned = await exchangePointsForWLC(livePts);
+
+            if (!wlcEarned || wlcEarned <= 0) {
+              Alert.alert('❌ Failed', 'Could not process points. Try again.');
+              return;
+            }
+
+            // Step 2: Credit WLC into player finance store
+            const result = await redeemPointsForWLC(livePts);
+
+            if (result.success) {
+              Alert.alert('🎉 Success!', result.message);
+            } else {
+              // Roll back — WLC credit failed, restore points
+              useLearningStore.getState().setTotalPoints(livePts);
+              Alert.alert('❌ Failed', result.message);
+            }
+          } catch (e) {
+            // Roll back on crash
+            useLearningStore.getState().setTotalPoints(livePts);
+            Alert.alert('Error', 'Something went wrong. Try again.');
+          } finally {
+            setIsRedeeming(false);
+          }
+        },
+      },
+    ]
+  );
+};
+  // ─── Helpers ─────────────────────────────────────────────────────────────────
   const getCategoryColor = (category: LearningQuest['category']) => {
     switch (category) {
-      case 'beginner': return Colors.success[500];
+      case 'beginner':     return Colors.success[500];
       case 'intermediate': return Colors.warning[500];
-      case 'advanced': return Colors.error[500];
-      default: return Colors.neutral[500];
+      case 'advanced':     return Colors.error[500];
+      default:             return Colors.neutral[500];
     }
   };
 
@@ -349,9 +383,6 @@ export default function LearnAndEarnScreen() {
     rewards.unclaimedRewards.wlc > 0 ||
     rewards.unclaimedRewards.tradingPower > 0;
 
-  const tradingPowerValue = getTradingPowerValue();
-  const wlcFromPoints = Math.floor(totalPoints / POINTS_TO_WLC_RATE);
-
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
     <View style={styles.container}>
@@ -411,6 +442,7 @@ export default function LearnAndEarnScreen() {
           </Text>
 
           {/* Stats bar */}
+          {/* ✅ FIX 6: Stats bar now uses liveTotalPoints from Zustand, not rewards.totalPoints */}
           <View style={[styles.statsContainer, isSmallScreen && styles.statsContainerSmall]}>
             <View style={[styles.statItem, isSmallScreen && styles.statItemSmall]}>
               <BookOpen size={isSmallScreen ? 16 : 20} color={Colors.primary[500]} />
@@ -421,8 +453,9 @@ export default function LearnAndEarnScreen() {
             </View>
             <View style={[styles.statItem, isSmallScreen && styles.statItemSmall]}>
               <Trophy size={isSmallScreen ? 16 : 20} color={Colors.warning[500]} />
+              {/* ✅ Use liveTotalPoints — the authoritative source from Zustand */}
               <Text style={[styles.statValue, isSmallScreen && styles.statValueSmall]}>
-                {rewards.totalPoints.toLocaleString()}
+                {liveTotalPoints.toLocaleString()}
               </Text>
               <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>Points</Text>
             </View>
@@ -433,7 +466,6 @@ export default function LearnAndEarnScreen() {
               </Text>
               <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>Streak</Text>
             </View>
-            {/* WLC Wallet stat */}
             <View style={[styles.statItem, isSmallScreen && styles.statItemSmall]}>
               <Coins size={isSmallScreen ? 16 : 20} color={Colors.primary[400]} />
               <Text style={[styles.statValue, styles.wlcStatValue, isSmallScreen && styles.statValueSmall]}>
@@ -443,12 +475,12 @@ export default function LearnAndEarnScreen() {
             </View>
           </View>
 
-          {/* WLC Exchange Banner */}
-          {totalPoints >= POINTS_TO_WLC_RATE && (
+          {/* WLC Exchange Banner — uses liveTotalPoints for accurate threshold check */}
+          {liveTotalPoints >= POINTS_TO_WLC_RATE && (
             <View style={[styles.wlcExchangeBanner, isSmallScreen && styles.wlcExchangeBannerSmall]}>
               <View style={styles.wlcExchangeLeft}>
                 <Text style={[styles.wlcExchangeTitle, isSmallScreen && styles.wlcExchangeTitleSmall]}>
-                  🪙 {totalPoints} pts available
+                  🪙 {liveTotalPoints} pts available
                 </Text>
                 <Text style={[styles.wlcExchangeSub, isSmallScreen && styles.wlcExchangeSubSmall]}>
                   Exchange for {wlcFromPoints} WLC  ({POINTS_TO_WLC_RATE} pts = 1 WLC)
@@ -535,7 +567,7 @@ export default function LearnAndEarnScreen() {
                 Learning Progress
               </Text>
 
-              {/* WLC summary card in progress tab */}
+              {/* WLC summary card */}
               <View style={[styles.wlcSummaryCard, isSmallScreen && styles.progressCardSmall]}>
                 <Text style={[styles.progressCardTitle, isSmallScreen && styles.progressCardTitleSmall]}>
                   🪙 WLC Wallet
@@ -547,7 +579,8 @@ export default function LearnAndEarnScreen() {
                   </View>
                   <View style={styles.wlcSummaryDivider} />
                   <View style={styles.wlcSummaryItem}>
-                    <Text style={styles.wlcSummaryValue}>{totalPoints}</Text>
+                    {/* ✅ liveTotalPoints for accurate display */}
+                    <Text style={styles.wlcSummaryValue}>{liveTotalPoints}</Text>
                     <Text style={styles.wlcSummaryLabel}>Pts to Exchange</Text>
                   </View>
                   <View style={styles.wlcSummaryDivider} />
@@ -556,19 +589,20 @@ export default function LearnAndEarnScreen() {
                     <Text style={styles.wlcSummaryLabel}>WLC Available</Text>
                   </View>
                 </View>
-                {totalPoints >= POINTS_TO_WLC_RATE && (
+                {liveTotalPoints >= POINTS_TO_WLC_RATE && (
                   <TouchableOpacity
                     style={[styles.wlcExchangeButton, { marginTop: 12, alignSelf: 'center' }]}
                     onPress={handleRedeemWLC}
                     disabled={isRedeeming}
                   >
                     <Text style={styles.wlcExchangeButtonText}>
-                      {isRedeeming ? 'Processing…' : `Exchange ${totalPoints} pts → ${wlcFromPoints} WLC`}
+                      {isRedeeming ? 'Processing…' : `Exchange ${liveTotalPoints} pts → ${wlcFromPoints} WLC`}
                     </Text>
                   </TouchableOpacity>
                 )}
               </View>
 
+              {/* Overall completion */}
               <View style={[styles.progressCard, isSmallScreen && styles.progressCardSmall]}>
                 <Text style={[styles.progressCardTitle, isSmallScreen && styles.progressCardTitleSmall]}>
                   Overall Completion
@@ -578,16 +612,19 @@ export default function LearnAndEarnScreen() {
                     <View
                       style={[
                         styles.progressFill,
-                        { width: `${(getCompletedQuests().length / quests.length) * 100}%` },
+                        { width: `${quests.length > 0 ? (getCompletedQuests().length / quests.length) * 100 : 0}%` },
                       ]}
                     />
                   </View>
                   <Text style={[styles.progressText, isSmallScreen && styles.progressTextSmall]}>
-                    {Math.round((getCompletedQuests().length / quests.length) * 100)}%
+                    {quests.length > 0
+                      ? Math.round((getCompletedQuests().length / quests.length) * 100)
+                      : 0}%
                   </Text>
                 </View>
               </View>
 
+              {/* Per-category progress */}
               {(['beginner', 'intermediate', 'advanced'] as const).map(category => {
                 const categoryQuests = getQuestsByCategory(category);
                 const completed = categoryQuests.filter((q: LearningQuest) => q.completed).length;
@@ -640,7 +677,6 @@ const styles = StyleSheet.create({
   scrollView: { flex: 1 },
   contentContainer: { padding: Layout.spacing.lg, paddingBottom: Layout.spacing.xxl },
 
-  // ── Success banner ──────────────────────────────────────────────────────────
   successBanner: {
     backgroundColor: Colors.success[100],
     borderRadius: Layout.borderRadius.md,
@@ -655,7 +691,6 @@ const styles = StyleSheet.create({
   bonusText: { fontFamily: 'Nunito-SemiBold', fontSize: 12, color: Colors.warning[600] },
   bonusTextSmall: { fontSize: 10 },
 
-  // ── Header ──────────────────────────────────────────────────────────────────
   header: { marginBottom: Layout.spacing.xl, marginTop: Layout.spacing.xl },
   headerSmall: { marginBottom: Layout.spacing.lg, marginTop: Layout.spacing.lg },
   headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Layout.spacing.xs },
@@ -673,7 +708,6 @@ const styles = StyleSheet.create({
   notificationDot: { position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.error[500] },
   notificationDotSmall: { width: 6, height: 6, borderRadius: 3 },
 
-  // ── Stats ───────────────────────────────────────────────────────────────────
   statsContainer: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, ...Layout.shadows.small, marginBottom: Layout.spacing.md },
   statsContainerSmall: { padding: Layout.spacing.md, marginBottom: Layout.spacing.sm },
   statItem: { alignItems: 'center', gap: Layout.spacing.xs },
@@ -684,17 +718,11 @@ const styles = StyleSheet.create({
   statLabelSmall: { fontSize: 10 },
   wlcStatValue: { color: Colors.primary[600] },
 
-  // ── WLC Exchange Banner ─────────────────────────────────────────────────────
   wlcExchangeBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: Colors.primary[50],
-    borderRadius: Layout.borderRadius.md,
-    padding: Layout.spacing.md,
-    marginBottom: Layout.spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.primary[200],
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: Colors.primary[50], borderRadius: Layout.borderRadius.md,
+    padding: Layout.spacing.md, marginBottom: Layout.spacing.md,
+    borderWidth: 1, borderColor: Colors.primary[200],
   },
   wlcExchangeBannerSmall: { padding: Layout.spacing.sm },
   wlcExchangeLeft: { flex: 1 },
@@ -708,13 +736,11 @@ const styles = StyleSheet.create({
   wlcExchangeButtonText: { fontFamily: 'Nunito-Bold', fontSize: 13, color: '#fff' },
   wlcExchangeButtonTextSmall: { fontSize: 11 },
 
-  // ── Multiplier ──────────────────────────────────────────────────────────────
   multiplierDisplay: { flexDirection: 'row', alignItems: 'center', gap: Layout.spacing.sm, backgroundColor: Colors.warning[100], borderRadius: Layout.borderRadius.md, padding: Layout.spacing.md, borderLeftWidth: 4, borderLeftColor: Colors.warning[500] },
   multiplierDisplaySmall: { padding: Layout.spacing.sm, gap: Layout.spacing.xs },
   multiplierDisplayText: { fontFamily: 'Nunito-Bold', fontSize: 14, color: Colors.warning[700], flex: 1 },
   multiplierDisplayTextSmall: { fontSize: 12 },
 
-  // ── Tabs ────────────────────────────────────────────────────────────────────
   tabContainer: { flexDirection: 'row', backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: 4, marginBottom: Layout.spacing.lg, ...Layout.shadows.small },
   tabContainerSmall: { marginBottom: Layout.spacing.md },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 12, borderRadius: Layout.borderRadius.md },
@@ -727,7 +753,6 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: 'Nunito-Bold', fontSize: 20, color: Colors.primary[700], marginBottom: Layout.spacing.lg },
   sectionTitleSmall: { fontSize: 18, marginBottom: Layout.spacing.md },
 
-  // ── Quest Card ──────────────────────────────────────────────────────────────
   questCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, marginBottom: Layout.spacing.lg, ...Layout.shadows.medium },
   questCardSmall: { padding: Layout.spacing.md, marginBottom: Layout.spacing.md },
   questHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Layout.spacing.md },
@@ -743,7 +768,6 @@ const styles = StyleSheet.create({
   questDescription: { fontFamily: 'Nunito-Regular', fontSize: 14, color: Colors.neutral[600], lineHeight: 20, marginBottom: Layout.spacing.md },
   questDescriptionSmall: { fontSize: 12, lineHeight: 18 },
 
-  // ── Progress ────────────────────────────────────────────────────────────────
   progressContainer: { flexDirection: 'row', alignItems: 'center', gap: Layout.spacing.sm, marginBottom: Layout.spacing.md },
   progressContainerSmall: { gap: Layout.spacing.xs, marginBottom: Layout.spacing.sm },
   progressBar: { flex: 1, height: 8, backgroundColor: Colors.neutral[200], borderRadius: 4 },
@@ -752,7 +776,6 @@ const styles = StyleSheet.create({
   progressText: { fontFamily: 'Nunito-SemiBold', fontSize: 12, color: Colors.neutral[600], minWidth: 40 },
   progressTextSmall: { fontSize: 10, minWidth: 30 },
 
-  // ── Lessons ─────────────────────────────────────────────────────────────────
   lessonsContainer: { gap: Layout.spacing.sm, marginBottom: Layout.spacing.md },
   lessonsContainerSmall: { gap: Layout.spacing.xs, marginBottom: Layout.spacing.sm },
   lessonItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.neutral[50], borderRadius: Layout.borderRadius.md, padding: Layout.spacing.md, borderLeftWidth: 4, borderLeftColor: Colors.neutral[300] },
@@ -775,7 +798,6 @@ const styles = StyleSheet.create({
   multiplierText: { fontFamily: 'Nunito-Bold', fontSize: 8, color: Colors.card },
   multiplierTextSmall: { fontSize: 6 },
 
-  // ── Quest Rewards Footer ─────────────────────────────────────────────────────
   rewardsContainer: { backgroundColor: Colors.primary[50], borderRadius: Layout.borderRadius.sm, padding: Layout.spacing.sm },
   rewardsContainerSmall: { padding: Layout.spacing.xs },
   rewardsTitle: { fontFamily: 'Nunito-Bold', fontSize: 12, color: Colors.primary[700], marginBottom: Layout.spacing.sm },
@@ -790,7 +812,6 @@ const styles = StyleSheet.create({
   rewardLabel: { fontFamily: 'Nunito-Regular', fontSize: 8, color: Colors.primary[600] },
   rewardLabelSmall: { fontSize: 6 },
 
-  // ── Challenge Card ───────────────────────────────────────────────────────────
   challengeCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, marginBottom: Layout.spacing.md, ...Layout.shadows.small },
   challengeCardSmall: { padding: Layout.spacing.md, marginBottom: Layout.spacing.sm },
   challengeCardCompleted: { backgroundColor: Colors.success[50], borderColor: Colors.success[200], borderWidth: 1 },
@@ -812,7 +833,6 @@ const styles = StyleSheet.create({
   challengeRewardLabelSmall: { fontSize: 6 },
   multiplierValue: { color: Colors.error[600] },
 
-  // ── Progress Tab ─────────────────────────────────────────────────────────────
   progressSection: { gap: Layout.spacing.lg },
   progressSectionSmall: { gap: Layout.spacing.md },
   progressCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, ...Layout.shadows.small },
@@ -824,7 +844,6 @@ const styles = StyleSheet.create({
   categoryTitle: { fontFamily: 'Nunito-Bold', fontSize: 14, color: Colors.neutral[700], marginBottom: Layout.spacing.sm },
   categoryTitleSmall: { fontSize: 12, marginBottom: Layout.spacing.xs },
 
-  // ── WLC summary card in progress tab ────────────────────────────────────────
   wlcSummaryCard: { backgroundColor: Colors.primary[50], borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, borderWidth: 1, borderColor: Colors.primary[200] },
   wlcSummaryRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 8 },
   wlcSummaryItem: { alignItems: 'center', gap: 4 },
@@ -832,3 +851,18 @@ const styles = StyleSheet.create({
   wlcSummaryLabel: { fontFamily: 'Nunito-Regular', fontSize: 11, color: Colors.primary[500] },
   wlcSummaryDivider: { width: 1, height: 40, backgroundColor: Colors.primary[200] },
 });
+
+async function exchangePointsForWLC(livePts: number) {
+  const currentPoints = useLearningStore.getState().totalPoints;
+  const pointsToConvert = Math.min(livePts, currentPoints);
+  const wlcEarned = Math.floor(pointsToConvert / POINTS_TO_WLC_RATE);
+
+  if (wlcEarned <= 0) {
+    return 0;
+  }
+
+  const pointsDeducted = wlcEarned * POINTS_TO_WLC_RATE;
+  useLearningStore.getState().setTotalPoints(currentPoints - pointsDeducted);
+
+  return wlcEarned;
+}
