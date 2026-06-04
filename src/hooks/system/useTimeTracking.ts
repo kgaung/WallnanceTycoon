@@ -1,110 +1,145 @@
-import { useState, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect } from 'react';
+import { create } from 'zustand';
+import { STORAGE_KEYS, saveGameData, loadGameData } from '@/utils/saveGame';
 
-const LAST_VISIT_KEY = '@wallnance_last_visit';
-const EVENTS_COUNT_KEY = '@wallnance_events_count';
 const MINUTES_PER_EVENT = 5;
 const MAX_EVENTS_PER_DAY = 10;
 const MAX_EVENTS_PER_MONTH = 300;
 
-interface TimeTrackingResult {
+interface EventsCount {
+  daily: number;
+  monthly: number;
+  lastResetDate: string;  // YYYY-MM-DD
+  lastResetMonth: string; // YYYY-MM
+}
+
+interface TimeTrackingStore {
+  lastVisit: string | null;
+  eventsCount: EventsCount;
+  isLoaded: boolean;
+  setLastVisit: (v: string) => void;
+  setEventsCount: (v: EventsCount) => void;
+  setLoaded: (v: boolean) => void;
+}
+
+export interface TimeTrackingResult {
   missedMinutes: number;
   newEvents: number;
   totalEventsToday: number;
   totalEventsThisMonth: number;
 }
 
+const DEFAULT_EVENTS: EventsCount = {
+  daily: 0,
+  monthly: 0,
+  lastResetDate: new Date().toISOString().slice(0, 10),
+  lastResetMonth: new Date().toISOString().slice(0, 7),
+};
+
+// ✅ Zustand store — replaces useState, persists across re-renders
+const useTimeStore = create<TimeTrackingStore>((set) => ({
+  lastVisit: null,
+  eventsCount: DEFAULT_EVENTS,
+  isLoaded: false,
+  setLastVisit: (lastVisit) => set({ lastVisit }),
+  setEventsCount: (eventsCount) => set({ eventsCount }),
+  setLoaded: (isLoaded) => set({ isLoaded }),
+}));
+
 export function useTimeTracking() {
-  const [lastVisit, setLastVisit] = useState<Date | null>(null);
-  const [eventsCount, setEventsCount] = useState({ daily: 0, monthly: 0 });
-  const [isLoading, setIsLoading] = useState(true);
+  const {
+    lastVisit,
+    eventsCount,
+    isLoaded,
+    setLastVisit,
+    setEventsCount,
+    setLoaded,
+  } = useTimeStore();
 
   useEffect(() => {
-    loadTimeData();
+    if (!isLoaded) initTimeTracking();
+
     return () => {
-      // Save the current timestamp when component unmounts
-      saveLastVisit();
-    };
-  }, []);
-
-  const loadTimeData = async () => {
-    try {
-      const [lastVisitStr, eventsCountStr] = await Promise.all([
-        AsyncStorage.getItem(LAST_VISIT_KEY),
-        AsyncStorage.getItem(EVENTS_COUNT_KEY),
-      ]);
-
-      if (lastVisitStr) {
-        setLastVisit(new Date(lastVisitStr));
-      }
-
-      if (eventsCountStr) {
-        setEventsCount(JSON.parse(eventsCountStr));
-      }
-
-      // Calculate missed time and events
-      if (lastVisitStr) {
-        const result = await calculateMissedTime(new Date(lastVisitStr));
-        // Update events count with new events
-        await updateEventsCount(result.newEvents);
-      }
-    } catch (error) {
-      console.error('Error loading time data:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const saveLastVisit = async () => {
-    try {
-      const now = new Date();
-      await AsyncStorage.setItem(LAST_VISIT_KEY, now.toISOString());
+      // ✅ Save timestamp on unmount
+      const now = new Date().toISOString();
+      saveGameData(STORAGE_KEYS.LAST_VISIT, now);
       setLastVisit(now);
-    } catch (error) {
-      console.error('Error saving last visit:', error);
-    }
-  };
+    };
+  }, [isLoaded]);
 
-  const updateEventsCount = async (newEvents: number) => {
-    try {
-      const now = new Date();
-      const isNewDay = lastVisit && now.getDate() !== lastVisit.getDate();
-      const isNewMonth = lastVisit && now.getMonth() !== lastVisit.getMonth();
+  const initTimeTracking = async () => {
+    const savedVisit = await loadGameData<string | null>(
+      STORAGE_KEYS.LAST_VISIT,
+      null
+    );
+    const savedEvents = await loadGameData<EventsCount>(
+      STORAGE_KEYS.EVENTS_COUNT,
+      DEFAULT_EVENTS
+    );
 
-      let daily = isNewDay ? newEvents : eventsCount.daily + newEvents;
-      let monthly = isNewMonth ? newEvents : eventsCount.monthly + newEvents;
-
-      // Apply limits
-      daily = Math.min(daily, MAX_EVENTS_PER_DAY);
-      monthly = Math.min(monthly, MAX_EVENTS_PER_MONTH);
-
-      const newEventsCount = { daily, monthly };
-      await AsyncStorage.setItem(EVENTS_COUNT_KEY, JSON.stringify(newEventsCount));
-      setEventsCount(newEventsCount);
-    } catch (error) {
-      console.error('Error updating events count:', error);
-    }
-  };
-
-  const calculateMissedTime = async (lastVisitDate: Date): Promise<TimeTrackingResult> => {
     const now = new Date();
-    const diffMinutes = Math.floor((now.getTime() - lastVisitDate.getTime()) / (1000 * 60));
-    
-    // Calculate new events based on missed minutes
-    const newEvents = Math.floor(diffMinutes / MINUTES_PER_EVENT);
-    
+    const todayStr = now.toISOString().slice(0, 10);
+    const monthStr = now.toISOString().slice(0, 7);
+
+    // ✅ Auto-reset daily/monthly based on stored date — fixes broken reset
+    let resetEvents = { ...savedEvents };
+    if (savedEvents.lastResetDate !== todayStr) {
+      resetEvents = { ...resetEvents, daily: 0, lastResetDate: todayStr };
+    }
+    if (savedEvents.lastResetMonth !== monthStr) {
+      resetEvents = { ...resetEvents, monthly: 0, lastResetMonth: monthStr };
+    }
+
+    setEventsCount(resetEvents);
+
+    if (savedVisit) {
+      setLastVisit(savedVisit);
+      const result = calculateMissedTime(new Date(savedVisit), resetEvents);
+      const newDaily = Math.min(
+        resetEvents.daily + result.newEvents,
+        MAX_EVENTS_PER_DAY
+      );
+      const newMonthly = Math.min(
+        resetEvents.monthly + result.newEvents,
+        MAX_EVENTS_PER_MONTH
+      );
+      const updatedEvents: EventsCount = {
+        ...resetEvents,
+        daily: newDaily,
+        monthly: newMonthly,
+      };
+      setEventsCount(updatedEvents);
+      await saveGameData(STORAGE_KEYS.EVENTS_COUNT, updatedEvents);
+    }
+
+    setLoaded(true);
+  };
+
+  // ✅ Pure sync function — no async, easy to test
+  const calculateMissedTime = (
+    lastVisitDate: Date,
+    counts: EventsCount = eventsCount
+  ): TimeTrackingResult => {
+    const now = new Date();
+    const diffMinutes = Math.floor(
+      (now.getTime() - lastVisitDate.getTime()) / (1000 * 60)
+    );
+    const newEvents = Math.min(
+      Math.floor(diffMinutes / MINUTES_PER_EVENT),
+      MAX_EVENTS_PER_DAY
+    );
     return {
       missedMinutes: diffMinutes,
-      newEvents: Math.min(newEvents, MAX_EVENTS_PER_DAY),
-      totalEventsToday: eventsCount.daily,
-      totalEventsThisMonth: eventsCount.monthly,
+      newEvents,
+      totalEventsToday: counts.daily,
+      totalEventsThisMonth: counts.monthly,
     };
   };
 
   return {
-    lastVisit,
+    lastVisit: lastVisit ? new Date(lastVisit) : null,
     eventsCount,
-    isLoading,
-    calculateMissedTime,
+    isLoading: !isLoaded,
+    calculateMissedTime: (date: Date) => calculateMissedTime(date),
   };
 }

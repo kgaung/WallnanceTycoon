@@ -10,7 +10,7 @@ export interface Achievement {
     current?: number;
   };
   reward: {
-    type: 'coins' | 'points' | 'badge' | 'unlock';
+    type: 'coins' | 'points' | 'badge' | 'unlock' | 'wlc';
     amount: number;
     description: string;
   };
@@ -41,6 +41,32 @@ export interface GameEvent {
   };
 }
 
+// ✅ NEW: Single trade transaction record
+export interface Transaction {
+  id: string;
+  timestamp: string;
+  type: 'buy' | 'sell';
+  coinName: string;
+  ticker?: string;
+  quantity: number;
+  pricePerUnit: number;
+  totalValue: number;
+  fee: number;
+  profitLoss?: number;
+  balanceAfter: number;
+}
+
+// ✅ NEW: PlayerStats used inside usePlayerFinances
+export interface PlayerStats {
+  totalTrades: number;
+  profitableTrades: number;
+  totalProfit: number;
+  biggestWin: number;
+  biggestLoss: number;
+  joinDate: Date;
+  transactions: Transaction[];
+}
+
 export interface PlayerProfile {
   id: string;
   username: string;
@@ -50,26 +76,18 @@ export interface PlayerProfile {
   totalPoints: number;
   joinDate: Date;
   lastActive: Date;
-  
-  // Trading Stats
   totalTrades: number;
   profitableTrades: number;
   totalProfit: number;
   biggestWin: number;
   biggestLoss: number;
   favoriteAsset: string;
-  
-  // Learning Stats
   lessonsCompleted: number;
   quizzesCompleted: number;
   streakDays: number;
   maxStreak: number;
-  
-  // Achievements
   achievements: Achievement[];
   badges: string[];
-  
-  // Preferences
   theme: 'light' | 'dark' | 'auto';
   notifications: boolean;
   riskTolerance: 'conservative' | 'moderate' | 'aggressive';
@@ -86,6 +104,7 @@ export interface LearningQuest {
     points: number;
     coins: number;
     achievement?: string;
+    wlc?: number;
   };
   completed: boolean;
   progress: number;
@@ -96,8 +115,14 @@ export interface LearningLesson {
   title: string;
   content: string;
   type: 'text' | 'interactive' | 'simulation';
-  estimatedTime: number; // minutes
+  estimatedTime: number;
   completed: boolean;
+  rewards: {
+    points: number;
+    coins: number;
+    achievement?: string;
+    wlc?: number;
+  };
 }
 
 export interface QuizQuestion {
@@ -121,6 +146,7 @@ export interface DailyChallenge {
     points: number;
     coins: number;
     multiplier?: number;
+    wlc?: number;
   };
   expiresAt: Date;
   completed: boolean;

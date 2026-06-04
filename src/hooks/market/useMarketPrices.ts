@@ -14,15 +14,27 @@ type MarketItem = {
   price: number;
   change: number;
   direction: 'up' | 'down' | 'same';
+  momentum?: number;
+  volatility?: number;
   high24h?: number;
   low24h?: number;
   volume24h?: number;
   priceChangePercentage24h?: number;
 };
 
-const getRandomChange = () => {
-  const change = Math.random() * 10 - 5; // -5 to +5
-  return parseFloat(change.toFixed(2));
+const updatePrice = (coin: MarketItem) => {
+  const momentum = coin.momentum ?? 0;
+  const volatility = coin.volatility ?? 1;
+  const noise = (Math.random() - 0.5) * volatility;
+  const newMomentum = momentum * 0.85 + noise; // decay + new noise
+  const change = parseFloat(newMomentum.toFixed(2));
+  return {
+    ...coin,
+    price: Math.max(0.01, coin.price * (1 + change / 100)),
+    change,
+    momentum: newMomentum,
+    direction: change > 0 ? 'up' : change < 0 ? 'down' : 'same'
+  };
 };
 
 const defaultPrices: MarketItem[] = [
@@ -242,7 +254,7 @@ export function useMarketPrices() {
           const updated = prev.map((item) => {
             const basePrice = item.price;
             const newsImpact = activeImpacts[item.name] || 0;
-            const fluctuation = getRandomChange();
+            const fluctuation = updatePrice(item).change;
             const impactedPrice = Math.max(1, basePrice * (1 + newsImpact));
             const newPrice = Math.max(1, impactedPrice + fluctuation);
             const change = parseFloat((newPrice - basePrice).toFixed(2));

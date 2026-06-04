@@ -1,6 +1,6 @@
 console.log("Loading: app/_layout.tsx");
 
-import { useEffect } from 'react';
+import { useEffect, useCallback } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -22,11 +22,17 @@ export default function RootLayout() {
     'Nunito-Bold': Nunito_700Bold,
   });
 
+  const { initSettings } = useSettings();
+
   useEffect(() => {
     if (fontsLoaded || fontError) {
       SplashScreen.hideAsync();
     }
   }, [fontsLoaded, fontError]);
+
+  useEffect(() => {
+    initSettings();
+  }, [initSettings]);
 
   if (fontError) {
     return (
@@ -78,3 +84,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
+
+function useSettings(): { initSettings: () => Promise<void> } {
+  const initSettings = useCallback(async () => {
+    try {
+      // Initialize or restore persisted settings here.
+      // This is a placeholder for app-specific settings initialization.
+      console.log('Initializing app settings.');
+    } catch (error) {
+      console.warn('Failed to initialize settings', error);
+    }
+  }, []);
+
+  return { initSettings };
+}

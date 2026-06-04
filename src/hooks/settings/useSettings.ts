@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback } from 'react';
+import { create } from 'zustand';
+import { STORAGE_KEYS, saveGameData, loadGameData } from '@/utils/saveGame';
 
 export interface GameSettings {
   soundEnabled: boolean;
@@ -12,7 +13,7 @@ export interface GameSettings {
   language: 'en' | 'es' | 'fr';
 }
 
-const DEFAULT_SETTINGS: GameSettings = {
+export const DEFAULT_SETTINGS: GameSettings = {
   soundEnabled: true,
   musicEnabled: true,
   notificationsEnabled: true,
@@ -23,56 +24,67 @@ const DEFAULT_SETTINGS: GameSettings = {
   language: 'en',
 };
 
-const SETTINGS_KEY = 'game_settings_v2';
+interface SettingsStore {
+  settings: GameSettings;
+  isLoaded: boolean;
+  setSettings: (s: GameSettings) => void;
+  setLoaded: (v: boolean) => void;
+}
+
+// ✅ Zustand store — single source of truth for settings in memory
+const useSettingsStore = create<SettingsStore>((set) => ({
+  settings: DEFAULT_SETTINGS,
+  isLoaded: false,
+  setSettings: (settings) => set({ settings }),
+  setLoaded: (isLoaded) => set({ isLoaded }),
+}));
 
 export function useSettings() {
-  const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
-  const [isLoading, setIsLoading] = useState(true);
+  const { settings, isLoaded, setSettings, setLoaded } = useSettingsStore();
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
+  // ✅ Call once in app/_layout.tsx useEffect
+  const initSettings = useCallback(async () => {
+    if (isLoaded) return;
+    const saved = await loadGameData<GameSettings>(
+      STORAGE_KEYS.SETTINGS,
+      DEFAULT_SETTINGS
+    );
+    // ✅ Merge so new keys added in future are always present
+    setSettings({ ...DEFAULT_SETTINGS, ...saved });
+    setLoaded(true);
+  }, [isLoaded]);
 
-  const loadSettings = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(SETTINGS_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        setSettings({ ...DEFAULT_SETTINGS, ...parsed });
-      }
-    } catch (error) {
-      console.error('Failed to load settings:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  // ✅ Update single key — fixes broken update issue
   const updateSetting = useCallback(
     async <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
-      try {
-        const newSettings = { ...settings, [key]: value };
-        setSettings(newSettings);
-        await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
-      } catch (error) {
-        console.error(`Failed to update setting ${String(key)}:`, error);
-      }
+      const newSettings = { ...settings, [key]: value };
+      setSettings(newSettings); // instant in-memory update (no flicker)
+      await saveGameData(STORAGE_KEYS.SETTINGS, newSettings); // persist
+    },
+    [settings]
+  );
+
+  // ✅ Update multiple keys at once
+  const updateSettings = useCallback(
+    async (partial: Partial<GameSettings>) => {
+      const newSettings = { ...settings, ...partial };
+      setSettings(newSettings);
+      await saveGameData(STORAGE_KEYS.SETTINGS, newSettings);
     },
     [settings]
   );
 
   const resetSettings = useCallback(async () => {
-    try {
-      setSettings(DEFAULT_SETTINGS);
-      await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(DEFAULT_SETTINGS));
-    } catch (error) {
-      console.error('Failed to reset settings:', error);
-    }
+    setSettings(DEFAULT_SETTINGS);
+    await saveGameData(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS);
   }, []);
 
   return {
     settings,
-    isLoading,
+    isLoading: !isLoaded,
+    initSettings,
     updateSetting,
+    updateSettings,
     resetSettings,
   };
 }

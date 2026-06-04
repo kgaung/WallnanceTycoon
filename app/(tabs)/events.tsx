@@ -12,7 +12,8 @@ export default function EventsScreen() {
   const isSmallScreen = width < 400;
   
   const { events, activeEvents, getEventMultiplier, getBonusRewardMultiplier } = useGameEvents();
-  const { dailyChallenges, getCompletedChallenges } = useLearningSystem();
+  const { dailyChallenges } = useLearningSystem();
+  const completedChallenges = dailyChallenges.filter((c) => c.completed);
   
   const [selectedTab, setSelectedTab] = useState<'active' | 'upcoming' | 'challenges'>('active');
 
@@ -170,7 +171,6 @@ export default function EventsScreen() {
   );
 
   const upcomingEvents = events.filter(event => !event.isActive && new Date() < event.startTime);
-  const completedChallenges = getCompletedChallenges();
 
   return (
     <View style={styles.container}>

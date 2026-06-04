@@ -1,557 +1,435 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LearningQuest, DailyChallenge, QuizQuestion } from '@/src/types/game';
-import { useRewardsSystem } from './useRewardsSystem';
+import { useLearningStore, POINTS_TO_WLC_RATE, POINTS_TO_COINS_RATE } from './Learningstore';
+import { LearningQuest, LearningLesson, DailyChallenge } from '@/src/types/game';
 
-const LEARNING_STORAGE_KEY = '@wallnance_learning';
-const CHALLENGES_STORAGE_KEY = '@wallnance_daily_challenges';
+// ── Storage Keys ──────────────────────────────────────────────────────────────
+const QUESTS_KEY     = '@wallnance_quests';
+const CHALLENGES_KEY = '@wallnance_challenges';
+const STREAK_KEY     = '@wallnance_streak';
+const LESSONS_KEY    = '@wallnance_lessons_completed';
 
-const SAMPLE_QUESTS: LearningQuest[] = [
+// ── Default Quest Data ────────────────────────────────────────────────────────
+const DEFAULT_QUESTS: LearningQuest[] = [
   {
-    id: 'crypto_basics',
-    title: 'Cryptocurrency Fundamentals',
-    description: 'Learn the basics of cryptocurrency and blockchain technology',
+    id: 'quest_beginner_1',
+    title: 'Trading Basics',
+    description: 'Learn the fundamentals of crypto trading and market analysis.',
     category: 'beginner',
+    progress: 0,
+    completed: false,
+    rewards: { points: 500, coins: 5000, wlc: 5 },
+    quiz: [],
     lessons: [
       {
-        id: 'what_is_crypto',
-        title: 'What is Cryptocurrency?',
-        content: 'Cryptocurrency is a digital or virtual currency secured by cryptography. Unlike traditional currencies, cryptocurrencies operate on decentralized networks based on blockchain technology. This means no single authority controls them, making them resistant to government interference or manipulation.',
-        type: 'text',
+        id: 'lesson_b1_1',
+        title: 'What is Crypto Trading?',
+        content: 'Crypto trading involves buying and selling digital assets to profit from price changes.',
         estimatedTime: 5,
-        completed: false,
-      },
-      {
-        id: 'blockchain_basics',
-        title: 'Understanding Blockchain',
-        content: 'Blockchain is a distributed ledger technology that maintains a continuously growing list of records, called blocks, which are linked and secured using cryptography. Each block contains a cryptographic hash of the previous block, a timestamp, and transaction data.',
-        type: 'interactive',
-        estimatedTime: 8,
-        completed: false,
-      },
-      {
-        id: 'crypto_wallets',
-        title: 'Cryptocurrency Wallets',
-        content: 'A cryptocurrency wallet is a digital tool that allows you to store, send, and receive cryptocurrencies. Wallets can be software-based (hot wallets) or hardware-based (cold wallets). Understanding wallet security is crucial for protecting your digital assets.',
         type: 'text',
+        completed: false,
+        rewards: { points: 100, coins: 1000, wlc: 1 },
+      },
+      {
+        id: 'lesson_b1_2',
+        title: 'Understanding Market Prices',
+        content: 'Market prices are determined by supply and demand. When more people buy, prices rise.',
+        estimatedTime: 5,
+        type: 'text',
+        completed: false,
+        rewards: { points: 100, coins: 1000, wlc: 1 },
+      },
+      {
+        id: 'lesson_b1_3',
+        title: 'Reading Candlestick Charts',
+        content: 'Candlestick charts show open, close, high, and low prices in a given period.',
+        estimatedTime: 8,
+        type: 'interactive',
+        completed: false,
+        rewards: { points: 150, coins: 1500, wlc: 2 },
+      },
+      {
+        id: 'lesson_b1_4',
+        title: 'Risk Management Basics',
+        content: 'Never invest more than you can afford to lose. Use stop-losses to protect capital.',
+        estimatedTime: 7,
+        type: 'text',
+        completed: false,
+        rewards: { points: 150, coins: 1500, wlc: 1 },
+      },
+    ],
+  },
+  {
+    id: 'quest_beginner_2',
+    title: 'Portfolio Building',
+    description: 'Learn how to build and diversify a crypto portfolio.',
+    category: 'beginner',
+    progress: 0,
+    completed: false,
+    rewards: { points: 600, coins: 6000, wlc: 6 },
+    quiz: [],
+    lessons: [
+      {
+        id: 'lesson_b2_1',
+        title: 'What is a Portfolio?',
+        content: 'A portfolio is a collection of assets. Diversification reduces risk.',
+        estimatedTime: 5,
+        type: 'text',
+        completed: false,
+        rewards: { points: 100, coins: 1000, wlc: 1 },
+      },
+      {
+        id: 'lesson_b2_2',
+        title: 'Asset Allocation',
+        content: 'Spreading investments across different assets reduces exposure to single-asset risk.',
         estimatedTime: 6,
+        type: 'text',
         completed: false,
-      },
-    ],
-    quiz: [
-      {
-        id: 'q1',
-        question: 'What makes cryptocurrency secure?',
-        options: ['Cryptography', 'Banks', 'Government', 'Magic'],
-        correctAnswer: 0,
-        explanation: 'Cryptography provides the security foundation for cryptocurrencies.',
-        difficulty: 'easy',
+        rewards: { points: 120, coins: 1200, wlc: 1 },
       },
       {
-        id: 'q2',
-        question: 'What is a blockchain?',
-        options: ['A type of wallet', 'A distributed ledger', 'A cryptocurrency', 'A trading platform'],
-        correctAnswer: 1,
-        explanation: 'Blockchain is a distributed ledger technology that records transactions across multiple computers.',
-        difficulty: 'easy',
+        id: 'lesson_b2_3',
+        title: 'Tracking Performance',
+        content: 'Use P&L (Profit and Loss) to measure your portfolio performance over time.',
+        estimatedTime: 5,
+        type: 'interactive',
+        completed: false,
+        rewards: { points: 100, coins: 1000, wlc: 1 },
       },
     ],
-    rewards: {
-      points: 450, // Increased base rewards
-      coins: 25000,
-      achievement: 'crypto_student',
-    },
-    completed: false,
-    progress: 0,
   },
   {
-    id: 'trading_basics',
-    title: 'Trading Fundamentals',
-    description: 'Master the basics of cryptocurrency trading',
+    id: 'quest_intermediate_1',
+    title: 'Technical Analysis',
+    description: 'Master chart patterns and technical indicators.',
     category: 'intermediate',
+    progress: 0,
+    completed: false,
+    rewards: { points: 1000, coins: 10000, wlc: 12 },
+    quiz: [],
     lessons: [
       {
-        id: 'market_analysis',
-        title: 'Market Analysis Basics',
-        content: 'Market analysis involves studying price movements, trading volumes, and market trends to make informed trading decisions. There are two main types: technical analysis (studying charts and patterns) and fundamental analysis (evaluating the underlying value).',
-        type: 'interactive',
-        estimatedTime: 12,
-        completed: false,
-      },
-      {
-        id: 'order_types',
-        title: 'Understanding Order Types',
-        content: 'Different order types serve different trading strategies. Market orders execute immediately at current prices, while limit orders execute only at specified prices. Stop-loss orders help manage risk by automatically selling when prices fall below a certain level.',
-        type: 'text',
+        id: 'lesson_i1_1',
+        title: 'Support & Resistance',
+        content: 'Support is a price floor where buying interest is strong. Resistance is a price ceiling.',
         estimatedTime: 8,
+        type: 'text',
         completed: false,
+        rewards: { points: 200, coins: 2000, wlc: 2 },
       },
       {
-        id: 'risk_management_basics',
-        title: 'Risk Management Fundamentals',
-        content: 'Risk management is the cornerstone of successful trading. Learn about position sizing, diversification, and the 1% rule. Never risk more than you can afford to lose, and always have an exit strategy before entering any trade.',
+        id: 'lesson_i1_2',
+        title: 'Moving Averages',
+        content: 'Moving averages smooth price data to identify trends. MA crossovers signal momentum shifts.',
+        estimatedTime: 10,
+        type: 'interactive',
+        completed: false,
+        rewards: { points: 250, coins: 2500, wlc: 3 },
+      },
+      {
+        id: 'lesson_i1_3',
+        title: 'RSI Indicator',
+        content: 'RSI measures momentum. Above 70 = overbought, below 30 = oversold.',
+        estimatedTime: 8,
         type: 'simulation',
-        estimatedTime: 15,
         completed: false,
-      },
-    ],
-    quiz: [
-      {
-        id: 'q1',
-        question: 'What is the main purpose of a stop-loss order?',
-        options: ['To buy at a lower price', 'To limit potential losses', 'To maximize profits', 'To trade automatically'],
-        correctAnswer: 1,
-        explanation: 'Stop-loss orders are designed to limit potential losses by automatically selling when the price drops to a specified level.',
-        difficulty: 'medium',
+        rewards: { points: 200, coins: 2000, wlc: 3 },
       },
       {
-        id: 'q2',
-        question: 'What percentage of your portfolio should you risk per trade?',
-        options: ['1-2%', '10-15%', '25-30%', '50%+'],
-        correctAnswer: 0,
-        explanation: 'Professional traders typically risk only 1-2% of their portfolio per trade to preserve capital.',
-        difficulty: 'medium',
+        id: 'lesson_i1_4',
+        title: 'MACD Strategy',
+        content: 'MACD measures the relationship between two moving averages to find trend direction.',
+        estimatedTime: 10,
+        type: 'interactive',
+        completed: false,
+        rewards: { points: 250, coins: 2500, wlc: 4 },
       },
     ],
-    rewards: {
-      points: 750, // Higher rewards for intermediate
-      coins: 40000,
-      achievement: 'trading_student',
-    },
-    completed: false,
-    progress: 0,
   },
   {
-    id: 'advanced_strategies',
+    id: 'quest_advanced_1',
     title: 'Advanced Trading Strategies',
-    description: 'Learn professional trading techniques and risk management',
+    description: 'Learn professional-level trading techniques.',
     category: 'advanced',
+    progress: 0,
+    completed: false,
+    rewards: { points: 2000, coins: 20000, wlc: 25 },
+    quiz: [],
     lessons: [
       {
-        id: 'technical_analysis',
-        title: 'Technical Analysis Deep Dive',
-        content: 'Advanced technical analysis involves understanding complex chart patterns, indicators like RSI, MACD, and Bollinger Bands. Learn to identify support and resistance levels, trend lines, and reversal patterns to make better trading decisions.',
+        id: 'lesson_a1_1',
+        title: 'Swing Trading',
+        content: 'Swing trading captures gains over days or weeks by riding momentum waves.',
+        estimatedTime: 12,
         type: 'simulation',
-        estimatedTime: 20,
         completed: false,
+        rewards: { points: 400, coins: 4000, wlc: 5 },
       },
       {
-        id: 'risk_management',
-        title: 'Professional Risk Management',
-        content: 'Professional traders never risk more than 1-2% of their capital per trade. Learn about position sizing, portfolio diversification, and how to calculate risk-reward ratios. Understand the psychology of trading and how emotions can impact decisions.',
-        type: 'interactive',
-        estimatedTime: 15,
-        completed: false,
-      },
-      {
-        id: 'portfolio_theory',
-        title: 'Modern Portfolio Theory',
-        content: 'Learn about asset allocation, correlation, and how to build a balanced portfolio. Understand the efficient frontier and how to optimize returns while minimizing risk through proper diversification.',
+        id: 'lesson_a1_2',
+        title: 'Arbitrage Opportunities',
+        content: 'Arbitrage exploits price differences across markets for risk-free profit.',
+        estimatedTime: 10,
         type: 'text',
-        estimatedTime: 18,
         completed: false,
-      },
-    ],
-    quiz: [
-      {
-        id: 'q1',
-        question: 'What percentage of capital should professional traders risk per trade?',
-        options: ['1-2%', '5-10%', '20-30%', '50%+'],
-        correctAnswer: 0,
-        explanation: 'Professional traders typically risk only 1-2% of their capital per trade to preserve their trading account.',
-        difficulty: 'hard',
+        rewards: { points: 400, coins: 4000, wlc: 5 },
       },
       {
-        id: 'q2',
-        question: 'What is the main benefit of portfolio diversification?',
-        options: ['Higher returns', 'Risk reduction', 'Faster trading', 'Lower fees'],
-        correctAnswer: 1,
-        explanation: 'Diversification primarily helps reduce overall portfolio risk by spreading investments across different assets.',
-        difficulty: 'hard',
+        id: 'lesson_a1_3',
+        title: 'Leveraged Trading Risks',
+        content: 'Leverage amplifies gains AND losses. A 10x position can wipe out your account on a 10% move.',
+        estimatedTime: 12,
+        type: 'simulation',
+        completed: false,
+        rewards: { points: 500, coins: 5000, wlc: 8 },
+      },
+      {
+        id: 'lesson_a1_4',
+        title: 'Market Sentiment Analysis',
+        content: 'Fear and greed drive markets. Contrarian traders buy fear and sell greed.',
+        estimatedTime: 10,
+        type: 'interactive',
+        completed: false,
+        rewards: { points: 400, coins: 4000, wlc: 7 },
       },
     ],
-    rewards: {
-      points: 1200, // Premium rewards for advanced
-      coins: 75000,
-      achievement: 'trading_master',
-    },
-    completed: false,
-    progress: 0,
   },
 ];
 
-const generateDailyChallenges = (): DailyChallenge[] => {
-  const challenges = [
-    {
-      id: 'daily_trader',
-      title: 'Daily Trader',
-      description: 'Complete 5 trades today',
-      emoji: '📊',
-      type: 'trade_volume' as const,
-      target: 5,
-      progress: 0,
-      reward: { points: 200, coins: 12000 }, // Increased rewards
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      completed: false,
-    },
-    {
-      id: 'profit_hunter',
-      title: 'Profit Hunter',
-      description: 'Make $20K profit today',
-      emoji: '💰',
-      type: 'profit_target' as const,
-      target: 20000,
-      progress: 0,
-      reward: { points: 400, coins: 30000, multiplier: 1.5 },
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      completed: false,
-    },
-    {
-      id: 'knowledge_seeker',
-      title: 'Knowledge Seeker',
-      description: 'Complete 3 lessons today',
-      emoji: '📚',
-      type: 'lesson_complete' as const,
-      target: 3,
-      progress: 0,
-      reward: { points: 300, coins: 18000 },
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      completed: false,
-    },
-    {
-      id: 'quiz_master',
-      title: 'Quiz Master',
-      description: 'Score 95%+ on any quiz',
-      emoji: '🧠',
-      type: 'quiz_score' as const,
-      target: 95,
-      progress: 0,
-      reward: { points: 350, coins: 22000 },
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      completed: false,
-    },
-    {
-      id: 'streak_warrior',
-      title: 'Streak Warrior',
-      description: 'Maintain your learning streak',
-      emoji: '🔥',
-      type: 'lesson_complete' as const,
-      target: 1,
-      progress: 0,
-      reward: { points: 150, coins: 10000, multiplier: 2.0 },
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      completed: false,
-    },
-  ];
-  
-  // Randomly select 3-4 challenges for the day
-  const shuffled = challenges.sort(() => 0.5 - Math.random());
-  return shuffled.slice(0, Math.floor(Math.random() * 2) + 3);
+// ── Default Daily Challenges ──────────────────────────────────────────────────
+const makeDailyExpiry = (): Date => {
+  const d = new Date();
+  d.setHours(23, 59, 59, 999);
+  return d;
 };
 
+const DEFAULT_CHALLENGES: DailyChallenge[] = [
+  {
+    id: 'challenge_trades',
+    title: 'Active Trader',
+    description: 'Complete 3 trades today',
+    emoji: '📈',
+    type: 'trade_volume',
+    progress: 0,
+    target: 3,
+    completed: false,
+    expiresAt: makeDailyExpiry(),
+    reward: { points: 200, coins: 2000 },
+  },
+  {
+    id: 'challenge_profit',
+    title: 'Profit Hunter',
+    description: 'Make a profitable trade',
+    emoji: '💰',
+    type: 'profit_target',
+    progress: 0,
+    target: 1,
+    completed: false,
+    expiresAt: makeDailyExpiry(),
+    reward: { points: 300, coins: 3000, multiplier: 1.5 },
+  },
+  {
+    id: 'challenge_lesson',
+    title: 'Daily Learner',
+    description: 'Complete 1 lesson today',
+    emoji: '📚',
+    type: 'lesson_complete',
+    progress: 0,
+    target: 1,
+    completed: false,
+    expiresAt: makeDailyExpiry(),
+    reward: { points: 150, coins: 1500 },
+  },
+];
+
+// ── Helper ────────────────────────────────────────────────────────────────────
+const calculateQuestProgress = (lessons: LearningLesson[]): number => {
+  if (lessons.length === 0) return 0;
+  const done = lessons.filter((l) => l.completed).length;
+  return Math.round((done / lessons.length) * 100);
+};
+
+// ── Hook ──────────────────────────────────────────────────────────────────────
 export function useLearningSystem() {
-  const [quests, setQuests] = useState<LearningQuest[]>(SAMPLE_QUESTS);
-  const [dailyChallenges, setDailyChallenges] = useState<DailyChallenge[]>([]);
+  const [quests, setQuests] = useState<LearningQuest[]>(DEFAULT_QUESTS);
+  const [dailyChallenges, setDailyChallenges] = useState<DailyChallenge[]>(DEFAULT_CHALLENGES);
   const [streakDays, setStreakDays] = useState(0);
   const [totalLessonsCompleted, setTotalLessonsCompleted] = useState(0);
-  const [lastLessonDate, setLastLessonDate] = useState<string | null>(null);
 
-  const { addReward, getRewardMultiplier } = useRewardsSystem();
+  const totalPoints = useLearningStore((s) => s.totalPoints);
+  const setTotalPoints = useLearningStore((s) => s.setTotalPoints);
 
+  // ── Load persisted data on mount ──────────────────────────────────────────
   useEffect(() => {
-    loadLearningData();
-    loadDailyChallenges();
+    const load = async () => {
+      try {
+        const [questsStr, challengesStr, streakStr, lessonsStr] = await Promise.all([
+          AsyncStorage.getItem(QUESTS_KEY),
+          AsyncStorage.getItem(CHALLENGES_KEY),
+          AsyncStorage.getItem(STREAK_KEY),
+          AsyncStorage.getItem(LESSONS_KEY),
+        ]);
+
+        if (questsStr) setQuests(JSON.parse(questsStr));
+        if (challengesStr) {
+          // Re-hydrate expiresAt as Date objects after JSON.parse
+          const parsed: DailyChallenge[] = JSON.parse(challengesStr);
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const hydrated = parsed.map((c) => ({ ...c, expiresAt: new Date(c.expiresAt) }));
+          // Reset challenges if all expired (new day)
+          const allExpired = hydrated.every((c) => new Date(c.expiresAt) < today);
+          setDailyChallenges(allExpired ? DEFAULT_CHALLENGES : hydrated);
+        }
+        if (streakStr) setStreakDays(parseInt(streakStr, 10));
+        if (lessonsStr) setTotalLessonsCompleted(parseInt(lessonsStr, 10));
+      } catch (e) {
+        console.error('useLearningSystem: load error', e);
+      }
+    };
+    load();
   }, []);
 
-  const loadLearningData = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(LEARNING_STORAGE_KEY);
-      if (stored) {
-        const data = JSON.parse(stored);
-        setQuests(data.quests || SAMPLE_QUESTS);
-        setStreakDays(data.streakDays || 0);
-        setTotalLessonsCompleted(data.totalLessonsCompleted || 0);
-        setLastLessonDate(data.lastLessonDate || null);
-      }
-    } catch (error) {
-      console.error('Error loading learning data:', error);
-    }
+  // ── Persist helpers ───────────────────────────────────────────────────────
+  const saveQuests = async (updated: LearningQuest[]) => {
+    setQuests(updated);
+    await AsyncStorage.setItem(QUESTS_KEY, JSON.stringify(updated));
   };
 
-  const loadDailyChallenges = async () => {
-    try {
-      const stored = await AsyncStorage.getItem(CHALLENGES_STORAGE_KEY);
-      const today = new Date().toDateString();
-      
-      if (stored) {
-        const data = JSON.parse(stored);
-        if (data.date === today) {
-          setDailyChallenges(data.challenges.map((c: any) => ({
-            ...c,
-            expiresAt: new Date(c.expiresAt),
-          })));
-          return;
-        }
-      }
-      
-      // Generate new challenges for today
-      const newChallenges = generateDailyChallenges();
-      setDailyChallenges(newChallenges);
-      await AsyncStorage.setItem(CHALLENGES_STORAGE_KEY, JSON.stringify({
-        date: today,
-        challenges: newChallenges,
-      }));
-    } catch (error) {
-      console.error('Error loading daily challenges:', error);
-    }
+  const saveChallenges = async (updated: DailyChallenge[]) => {
+    setDailyChallenges(updated);
+    await AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(updated));
   };
 
-  const completeLesson = async (questId: string, lessonId: string) => {
-    const quest = quests.find(q => q.id === questId);
-    if (!quest) return null;
-
-    const lesson = quest.lessons.find(l => l.id === lessonId);
-    if (!lesson || lesson.completed) return null;
-
-    // Enhanced point calculation with better rewards
-    const basePoints = Math.floor(lesson.estimatedTime * 15); // Increased from 10 to 15
-    const difficultyMultiplier = quest.category === 'beginner' ? 1.2 : quest.category === 'intermediate' ? 1.8 : 2.5;
-    const rewardMultiplier = getRewardMultiplier();
-    
-    const finalPoints = Math.floor(basePoints * difficultyMultiplier * rewardMultiplier);
-
-    // Determine bonus type
-    let bonusType: 'first_time' | 'streak' | undefined;
-    if (totalLessonsCompleted === 0) bonusType = 'first_time';
-    else if (rewardMultiplier > 1) bonusType = 'streak';
-
-    // Add reward transaction
-    await addReward(
-      'lesson_complete',
-      finalPoints,
-      `Completed "${lesson.title}"`,
-      `Quest: ${quest.title}`,
-      rewardMultiplier,
-      bonusType
-    );
-
-    // Update streak
-    const today = new Date().toDateString();
-    let newStreakDays = streakDays;
-    
-    if (lastLessonDate !== today) {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      
-      if (lastLessonDate === yesterday.toDateString()) {
-        newStreakDays = streakDays + 1;
-      } else {
-        newStreakDays = 1;
-      }
-      setLastLessonDate(today);
-      setStreakDays(newStreakDays);
-    }
-
-    const updatedQuests = quests.map(q => {
-      if (q.id === questId) {
-        const updatedLessons = q.lessons.map(l => 
-          l.id === lessonId ? { ...l, completed: true } : l
-        );
-        const completedLessons = updatedLessons.filter(l => l.completed).length;
-        const progress = Math.round((completedLessons / updatedLessons.length) * 100);
-        
+  // ── completeLesson ────────────────────────────────────────────────────────
+  const completeLesson = useCallback(
+    async (
+      questId: string,
+      lessonId: string
+    ): Promise<{
+      pointsEarned: number;
+      wlcEarned: number;
+      coinsEarned: number;
+      streakBonus: boolean;
+      bonusType: string | null;
+    }> => {
+      const updatedQuests = quests.map((q) => {
+        if (q.id !== questId) return q;
+        const updatedLessons = q.lessons.map((l) => {
+          if (l.id !== lessonId || l.completed) return l;
+          return { ...l, completed: true };
+        });
         return {
           ...q,
           lessons: updatedLessons,
-          progress,
-          completed: progress === 100,
+          progress: calculateQuestProgress(updatedLessons),
+          completed: updatedLessons.every((l) => l.completed),
         };
+      });
+
+      const quest = updatedQuests.find((q) => q.id === questId);
+      const lesson = quest?.lessons.find((l) => l.id === lessonId);
+
+      if (!lesson) {
+        return { pointsEarned: 0, wlcEarned: 0, coinsEarned: 0, streakBonus: false, bonusType: null };
       }
-      return q;
-    });
-    
-    setQuests(updatedQuests);
-    setTotalLessonsCompleted(prev => prev + 1);
-    
-    // Update daily challenges
-    await updateChallengeProgress('lesson_complete', 1);
-    
-    // Save data
-    await AsyncStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify({
-      quests: updatedQuests,
-      streakDays: newStreakDays,
-      totalLessonsCompleted: totalLessonsCompleted + 1,
-      lastLessonDate: today,
-    }));
-    
-    return {
-      quest: updatedQuests.find(q => q.id === questId),
-      pointsEarned: finalPoints,
-      streakBonus: rewardMultiplier > 1,
-      bonusType,
-    };
-  };
 
-  const completeQuiz = async (questId: string, score: number) => {
-    const quest = quests.find(q => q.id === questId);
-    if (!quest) return null;
-    
-    const passed = score >= 70; // 70% passing grade
-    
-    if (passed) {
-      // Enhanced quiz reward calculation
-      const basePoints = quest.rewards.points;
-      const scoreBonus = score >= 95 ? 2.0 : score >= 90 ? 1.8 : score >= 80 ? 1.4 : 1.0;
-      const difficultyMultiplier = quest.category === 'beginner' ? 1.0 : quest.category === 'intermediate' ? 1.5 : 2.0;
-      const rewardMultiplier = getRewardMultiplier();
-      const finalPoints = Math.floor(basePoints * scoreBonus * difficultyMultiplier * rewardMultiplier);
+      const basePoints = lesson.rewards?.points ?? 100;
+      const baseWlc    = lesson.rewards?.wlc    ?? 0;
+      const baseCoins  = lesson.rewards?.coins   ?? 1000;
 
-      // Determine bonus type
-      let bonusType: 'perfect_score' | 'streak' | undefined;
-      if (score >= 95) bonusType = 'perfect_score';
-      else if (rewardMultiplier > 1) bonusType = 'streak';
+      const multiplier   = Math.min(1 + streakDays * 0.1, 2);
+      const pointsEarned = Math.round(basePoints * multiplier);
+      const wlcEarned    = Math.round(baseWlc    * multiplier);
+      const coinsEarned  = Math.round(baseCoins  * multiplier);
+      const streakBonus  = streakDays > 0;
 
-      // Add reward transaction
-      await addReward(
-        'quiz_pass',
-        finalPoints,
-        `Passed "${quest.title}" quiz with ${score}%`,
-        `Quest: ${quest.title}`,
-        rewardMultiplier,
-        bonusType
-      );
+      const isFirstLesson = totalLessonsCompleted === 0;
+      const bonusType = isFirstLesson ? 'first_time' : streakBonus ? 'streak' : null;
 
-      const updatedQuests = quests.map(q => 
-        q.id === questId ? { ...q, completed: true, progress: 100 } : q
-      );
-      setQuests(updatedQuests);
-      
-      // Update daily challenges
-      await updateChallengeProgress('quiz_score', score);
-      
-      await AsyncStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify({
-        quests: updatedQuests,
-        streakDays,
-        totalLessonsCompleted,
-        lastLessonDate,
-      }));
-      
-      return {
-        rewards: quest.rewards,
-        pointsEarned: finalPoints,
-        scoreBonus: scoreBonus > 1,
-        bonusType,
-      };
-    }
-    
-    return null;
-  };
+      const currentPoints = useLearningStore.getState().totalPoints;
+      setTotalPoints(currentPoints + pointsEarned);
 
-  const updateChallengeProgress = async (type: DailyChallenge['type'], amount: number) => {
-    const updatedChallenges = dailyChallenges.map(challenge => {
-      if (challenge.type === type && !challenge.completed) {
-        const newProgress = Math.min(challenge.progress + amount, challenge.target);
-        const wasCompleted = challenge.completed;
-        const isNowCompleted = newProgress >= challenge.target;
-        
-        // Award points if challenge just completed
-        if (!wasCompleted && isNowCompleted) {
-          const bonusType = challenge.reward.multiplier && challenge.reward.multiplier > 1 ? 'daily_double' : undefined;
-          addReward(
-            'challenge_complete',
-            challenge.reward.points,
-            `Completed daily challenge: ${challenge.title}`,
-            'Daily Challenges',
-            challenge.reward.multiplier || 1,
-            bonusType
-          );
-        }
-        
+      const newLessonCount = totalLessonsCompleted + 1;
+      setTotalLessonsCompleted(newLessonCount);
+      await AsyncStorage.setItem(LESSONS_KEY, newLessonCount.toString());
+
+      // Update lesson_complete challenge progress
+      const updatedChallenges = dailyChallenges.map((c) => {
+        if (c.type !== 'lesson_complete' || c.completed) return c;
+        const newProgress = c.progress + 1;
+        return { ...c, progress: newProgress, completed: newProgress >= c.target };
+      });
+      await saveChallenges(updatedChallenges);
+
+      await saveQuests(updatedQuests);
+
+      return { pointsEarned, wlcEarned, coinsEarned, streakBonus, bonusType };
+    },
+    [quests, dailyChallenges, streakDays, totalLessonsCompleted, setTotalPoints]
+  );
+
+  // ── completeQuiz ──────────────────────────────────────────────────────────
+  const completeQuiz = useCallback(
+    async (questId: string, score: number): Promise<{ pointsEarned: number }> => {
+      const basePoints   = 200;
+      const pointsEarned = Math.round(basePoints * (score / 100));
+      const currentPoints = useLearningStore.getState().totalPoints;
+      setTotalPoints(currentPoints + pointsEarned);
+      return { pointsEarned };
+    },
+    [setTotalPoints]
+  );
+
+  // ── Getters ───────────────────────────────────────────────────────────────
+  const getQuestsByCategory = useCallback(
+    (category: LearningQuest['category']): LearningQuest[] =>
+      quests.filter((q) => q.category === category),
+    [quests]
+  );
+
+  const getCompletedQuests = useCallback(
+    (): LearningQuest[] => quests.filter((q) => q.completed),
+    [quests]
+  );
+
+  const getEstimatedRewards = useCallback(
+    (
+      questId: string,
+      lessonId?: string
+    ): { points: number; coins: number; wlc: number } => {
+      const quest = quests.find((q) => q.id === questId);
+      if (!quest) return { points: 0, coins: 0, wlc: 0 };
+
+      if (lessonId) {
+        const lesson = quest.lessons.find((l) => l.id === lessonId);
         return {
-          ...challenge,
-          progress: newProgress,
-          completed: isNowCompleted,
+          points: lesson?.rewards?.points ?? 100,
+          coins:  lesson?.rewards?.coins  ?? 1000,
+          wlc:    lesson?.rewards?.wlc    ?? 0,
         };
       }
-      return challenge;
-    });
-    
-    setDailyChallenges(updatedChallenges);
-    
-    const today = new Date().toDateString();
-    await AsyncStorage.setItem(CHALLENGES_STORAGE_KEY, JSON.stringify({
-      date: today,
-      challenges: updatedChallenges,
-    }));
-  };
-
-  const getQuestsByCategory = (category: LearningQuest['category']) => {
-    return quests.filter(q => q.category === category);
-  };
-
-  const getCompletedQuests = () => {
-    return quests.filter(q => q.completed);
-  };
-
-  const getAvailableQuests = () => {
-    return quests.filter(q => !q.completed);
-  };
-
-  const getCompletedChallenges = () => {
-    return dailyChallenges.filter(c => c.completed);
-  };
-
-  const getTotalPointsEarned = () => {
-    return getCompletedQuests().reduce((total, quest) => total + quest.rewards.points, 0) +
-           getCompletedChallenges().reduce((total, challenge) => total + challenge.reward.points, 0);
-  };
-
-  const getEstimatedRewards = (questId: string, lessonId?: string) => {
-    const quest = quests.find(q => q.id === questId);
-    if (!quest) return { points: 0, coins: 0, wlc: 0 };
-
-    if (lessonId) {
-      const lesson = quest.lessons.find(l => l.id === lessonId);
-      if (!lesson) return { points: 0, coins: 0, wlc: 0 };
-
-      const basePoints = Math.floor(lesson.estimatedTime * 15);
-      const difficultyMultiplier = quest.category === 'beginner' ? 1.2 : quest.category === 'intermediate' ? 1.8 : 2.5;
-      const rewardMultiplier = getRewardMultiplier();
-      const finalPoints = Math.floor(basePoints * difficultyMultiplier * rewardMultiplier);
 
       return {
-        points: finalPoints,
-        coins: finalPoints * 15, // POINT_TO_COIN_RATE
-        wlc: Math.floor(finalPoints / 75), // POINT_TO_WLC_RATE
+        points: quest.rewards?.points ?? 500,
+        coins:  quest.rewards?.coins  ?? 5000,
+        wlc:    quest.rewards?.wlc    ?? 5,
       };
-    }
+    },
+    [quests]
+  );
 
-    // Quest completion rewards
-    const basePoints = quest.rewards.points;
-    const difficultyMultiplier = quest.category === 'beginner' ? 1.0 : quest.category === 'intermediate' ? 1.5 : 2.0;
-    const rewardMultiplier = getRewardMultiplier();
-    const finalPoints = Math.floor(basePoints * difficultyMultiplier * rewardMultiplier);
-
-    return {
-      points: finalPoints,
-      coins: quest.rewards.coins,
-      wlc: Math.floor(finalPoints / 75),
-    };
-  };
-
+  // ── Return ────────────────────────────────────────────────────────────────
   return {
     quests,
     dailyChallenges,
     streakDays,
     totalLessonsCompleted,
+    totalPoints,
     completeLesson,
     completeQuiz,
-    updateChallengeProgress,
     getQuestsByCategory,
     getCompletedQuests,
-    getAvailableQuests,
-    getCompletedChallenges,
-    getTotalPointsEarned,
     getEstimatedRewards,
   };
 }

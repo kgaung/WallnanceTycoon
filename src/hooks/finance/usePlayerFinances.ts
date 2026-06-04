@@ -4,30 +4,29 @@ import { create } from 'zustand';
 import { useMarketPrices, getMarketItemByName } from '../market/useMarketPrices';
 import { useGameEvents } from '../useGameEvents';
 import { useAchievements } from '../useAchievements';
-import { useLearningSystem } from '../useLearningSystem';
-import { saveGameData } from '@/utils/saveGame';
+import { Transaction, PlayerStats } from '@/src/types/game';
+import {
+  useLearningStore,
+  exchangePointsForWLC,
+  POINTS_TO_WLC_RATE,
+} from '@/src/hooks/Learningstore';
 
-const BALANCE_KEY = '@wallnance_balance';
-const PORTFOLIO_KEY = '@wallnance_portfolio';
-const LAST_UPDATE_KEY = '@wallnance_last_update';
-const PLAYER_STATS_KEY = '@wallnance_player_stats';
+// ── Storage Keys ──────────────────────────────────────────────────────────────
+const BALANCE_KEY       = '@wallnance_balance';
+const PORTFOLIO_KEY     = '@wallnance_portfolio';
+const LAST_UPDATE_KEY   = '@wallnance_last_update';
+const PLAYER_STATS_KEY  = '@wallnance_player_stats';
+const TRANSACTIONS_KEY  = '@wallnance_transactions';
+const WLC_BALANCE_KEY   = '@wallnance_wlc_balance';
 
+// ── Types ─────────────────────────────────────────────────────────────────────
 interface PortfolioEntry {
   quantity: number;
   avgPrice: number;
 }
 
 interface Portfolio {
-  [key: string]: PortfolioEntry; // coin name -> { quantity, avgPrice }
-}
-
-interface PlayerStats {
-  totalTrades: number;
-  profitableTrades: number;
-  totalProfit: number;
-  biggestWin: number;
-  biggestLoss: number;
-  joinDate: Date;
+  [key: string]: PortfolioEntry;
 }
 
 interface FinanceStore {
@@ -35,79 +34,98 @@ interface FinanceStore {
   portfolio: Portfolio;
   lastUpdate: Date | null;
   playerStats: PlayerStats;
+  wlcBalance: number;
   setBalance: (balance: number) => void;
   setPortfolio: (portfolio: Portfolio) => void;
   setLastUpdate: (date: Date) => void;
   setPlayerStats: (stats: PlayerStats) => void;
+  setWlcBalance: (wlc: number) => void;
 }
 
-// Create a global store for finances
+// ── Default State ─────────────────────────────────────────────────────────────
+const DEFAULT_STATS: PlayerStats = {
+  totalTrades: 0,
+  profitableTrades: 0,
+  totalProfit: 0,
+  biggestWin: 0,
+  biggestLoss: 0,
+  joinDate: new Date(),
+  transactions: [],
+};
+
+// ── Zustand Store ─────────────────────────────────────────────────────────────
 const useFinanceStore = create<FinanceStore>((set) => ({
   balance: 1000000,
   portfolio: {},
   lastUpdate: null,
-  playerStats: {
-    totalTrades: 0,
-    profitableTrades: 0,
-    totalProfit: 0,
-    biggestWin: 0,
-    biggestLoss: 0,
-    joinDate: new Date(),
-  },
-  setBalance: (balance) => set({ balance }),
-  setPortfolio: (portfolio) => set({ portfolio }),
-  setLastUpdate: (date) => set({ lastUpdate: date }),
-  setPlayerStats: (stats) => set({ playerStats: stats }),
+  playerStats: DEFAULT_STATS,
+  wlcBalance: 0,
+  setBalance:     (balance)   => set({ balance }),
+  setPortfolio:   (portfolio) => set({ portfolio }),
+  setLastUpdate:  (date)      => set({ lastUpdate: date }),
+  setPlayerStats: (stats)     => set({ playerStats: stats }),
+  setWlcBalance:  (wlc)       => set({ wlcBalance: wlc }),
 }));
 
+// ── Helper ────────────────────────────────────────────────────────────────────
+const generateTxId = () =>
+  `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+// ── Hook ──────────────────────────────────────────────────────────────────────
 export function usePlayerFinances() {
-  const { 
-    balance, 
-    portfolio, 
-    lastUpdate, 
+  const {
+    balance,
+    portfolio,
+    lastUpdate,
     playerStats,
-    setBalance, 
-    setPortfolio, 
+    wlcBalance,
+    setBalance,
+    setPortfolio,
     setLastUpdate,
-    setPlayerStats 
+    setPlayerStats,
+    setWlcBalance,
   } = useFinanceStore();
-  
+
   const [isLoading, setIsLoading] = useState(true);
+
   const prices = useMarketPrices();
   const { getEventMultiplier, getTradingFeeDiscount } = useGameEvents();
   const { checkAchievement } = useAchievements();
-  const { updateChallengeProgress } = useLearningSystem();
 
-  // Load finances on mount
+  // Read totalPoints directly from Zustand learning store (no hook call needed)
+  const totalPoints = useLearningStore((s) => s.totalPoints);
+
+  // ── Load on mount ───────────────────────────────────────────────────────────
   useEffect(() => {
     loadFinances();
   }, []);
 
   const loadFinances = async () => {
     try {
-      const [balanceStr, portfolioStr, lastUpdateStr, statsStr] = await Promise.all([
-        AsyncStorage.getItem(BALANCE_KEY),
-        AsyncStorage.getItem(PORTFOLIO_KEY),
-        AsyncStorage.getItem(LAST_UPDATE_KEY),
-        AsyncStorage.getItem(PLAYER_STATS_KEY),
-      ]);
+      const [balanceStr, portfolioStr, lastUpdateStr, statsStr, txStr, wlcStr] =
+        await Promise.all([
+          AsyncStorage.getItem(BALANCE_KEY),
+          AsyncStorage.getItem(PORTFOLIO_KEY),
+          AsyncStorage.getItem(LAST_UPDATE_KEY),
+          AsyncStorage.getItem(PLAYER_STATS_KEY),
+          AsyncStorage.getItem(TRANSACTIONS_KEY),
+          AsyncStorage.getItem(WLC_BALANCE_KEY),
+        ]);
 
-      if (balanceStr) {
-        setBalance(parseFloat(balanceStr));
-      }
-      if (portfolioStr) {
-        setPortfolio(JSON.parse(portfolioStr));
-      }
-      if (lastUpdateStr) {
-        setLastUpdate(new Date(lastUpdateStr));
-      }
-      if (statsStr) {
-        const stats = JSON.parse(statsStr);
-        setPlayerStats({
-          ...stats,
-          joinDate: new Date(stats.joinDate),
-        });
-      }
+      if (balanceStr)    setBalance(parseFloat(balanceStr));
+      if (portfolioStr)  setPortfolio(JSON.parse(portfolioStr));
+      if (lastUpdateStr) setLastUpdate(new Date(lastUpdateStr));
+      if (wlcStr)        setWlcBalance(parseFloat(wlcStr));
+
+      const savedStats: Partial<PlayerStats> = statsStr ? JSON.parse(statsStr) : {};
+      const savedTx: Transaction[] = txStr ? JSON.parse(txStr) : [];
+
+      setPlayerStats({
+        ...DEFAULT_STATS,
+        ...savedStats,
+        joinDate: savedStats.joinDate ? new Date(savedStats.joinDate) : new Date(),
+        transactions: savedTx,
+      });
     } catch (error) {
       console.error('Error loading finances:', error);
     } finally {
@@ -115,26 +133,40 @@ export function usePlayerFinances() {
     }
   };
 
-  const saveFinances = async (newBalance: number, newPortfolio?: Portfolio, newStats?: PlayerStats) => {
+  // ── Save helper ─────────────────────────────────────────────────────────────
+  const saveFinances = async (
+    newBalance: number,
+    newPortfolio?: Portfolio,
+    newStats?: PlayerStats,
+    newWlc?: number
+  ) => {
     try {
       const now = new Date();
-      const updates: Promise<void>[] = [AsyncStorage.setItem(BALANCE_KEY, newBalance.toString())];
-      
+      const updates: Promise<void>[] = [
+        AsyncStorage.setItem(BALANCE_KEY, newBalance.toString()),
+        AsyncStorage.setItem(LAST_UPDATE_KEY, now.toISOString()),
+      ];
+
       setBalance(newBalance);
       setLastUpdate(now);
-      
+
       if (newPortfolio) {
         updates.push(AsyncStorage.setItem(PORTFOLIO_KEY, JSON.stringify(newPortfolio)));
         setPortfolio(newPortfolio);
       }
-      
+
       if (newStats) {
-        updates.push(AsyncStorage.setItem(PLAYER_STATS_KEY, JSON.stringify(newStats)));
+        const { transactions, ...statsWithoutTx } = newStats;
+        updates.push(AsyncStorage.setItem(PLAYER_STATS_KEY, JSON.stringify(statsWithoutTx)));
+        updates.push(AsyncStorage.setItem(TRANSACTIONS_KEY, JSON.stringify(transactions)));
         setPlayerStats(newStats);
       }
-      
-      updates.push(AsyncStorage.setItem(LAST_UPDATE_KEY, now.toISOString()));
-      
+
+      if (newWlc !== undefined) {
+        updates.push(AsyncStorage.setItem(WLC_BALANCE_KEY, newWlc.toString()));
+        setWlcBalance(newWlc);
+      }
+
       await Promise.all(updates);
     } catch (error) {
       console.error('Error saving finances:', error);
@@ -142,136 +174,242 @@ export function usePlayerFinances() {
     }
   };
 
-  const updateBalance = useCallback(async (amount: number) => {
-    const newBalance = balance + amount;
-    if (newBalance < 0) {
-      throw new Error('Insufficient funds');
-    }
-    await saveFinances(newBalance);
-    return newBalance;
-  }, [balance]);
+  // ── redeemPointsForWLC ──────────────────────────────────────────────────────
+  const redeemPointsForWLC = useCallback(
+    async (
+      points: number
+    ): Promise<{ success: boolean; wlcEarned: number; message: string }> => {
+      if (points < POINTS_TO_WLC_RATE) {
+        return {
+          success: false,
+          wlcEarned: 0,
+          message: `Minimum ${POINTS_TO_WLC_RATE} points required to exchange.`,
+        };
+      }
 
+      const currentPoints = useLearningStore.getState().totalPoints;
+      if (points > currentPoints) {
+        return { success: false, wlcEarned: 0, message: 'Not enough learning points.' };
+      }
+
+      // exchangePointsForWLC deducts the points from LearningStore internally
+      const earned = await exchangePointsForWLC(points);
+      if (!earned || earned <= 0) {
+        return { success: false, wlcEarned: 0, message: 'Exchange failed.' };
+      }
+
+      const newWlc = wlcBalance + earned;
+      await saveFinances(balance, undefined, undefined, newWlc);
+
+      return {
+        success: true,
+        wlcEarned: earned,
+        message: `+${earned} WLC added to your wallet! 🪙`,
+      };
+    },
+    [wlcBalance, balance]
+  );
+
+  // ── updateBalance ───────────────────────────────────────────────────────────
+  const updateBalance = useCallback(
+    async (amount: number) => {
+      const newBalance = balance + amount;
+      if (newBalance < 0) throw new Error('Insufficient funds');
+      await saveFinances(newBalance);
+      return newBalance;
+    },
+    [balance]
+  );
+
+  // ── buyCoin ─────────────────────────────────────────────────────────────────
   const buyCoin = async (coinName: string, quantity: number, price: number) => {
-    // Apply event multipliers
     const eventMultiplier = getEventMultiplier(coinName);
-    const adjustedPrice = price * eventMultiplier;
-    
-    // Apply trading fee discount
-    const feeDiscount = getTradingFeeDiscount();
-    const tradingFee = 0.001 * (1 - feeDiscount); // 0.1% fee with discount
-    const totalCost = (quantity * adjustedPrice) * (1 + tradingFee);
-    
-    if (totalCost > balance) {
-      throw new Error('Insufficient funds');
-    }
+    const adjustedPrice   = price * eventMultiplier;
+    const feeDiscount     = getTradingFeeDiscount();
+    const feeRate         = 0.001 * (1 - feeDiscount);
+    const fee             = quantity * adjustedPrice * feeRate;
+    const totalCost       = quantity * adjustedPrice + fee;
 
-    const newBalance = balance - totalCost;
-    const existing = portfolio[coinName] || { quantity: 0, avgPrice: 0 };
+    if (totalCost > balance) throw new Error('Insufficient funds');
+
+    const existing         = portfolio[coinName] || { quantity: 0, avgPrice: 0 };
     const newTotalQuantity = existing.quantity + quantity;
-    const newAvgPrice = ((existing.quantity * existing.avgPrice) + (quantity * adjustedPrice)) / newTotalQuantity;
+    const newAvgPrice      =
+      (existing.quantity * existing.avgPrice + quantity * adjustedPrice) /
+      newTotalQuantity;
 
-    const newPortfolio = {
+    const newBalance: number   = balance - totalCost;
+    const newPortfolio: Portfolio = {
       ...portfolio,
-      [coinName]: {
-        quantity: newTotalQuantity,
-        avgPrice: newAvgPrice,
-      },
+      [coinName]: { quantity: newTotalQuantity, avgPrice: newAvgPrice },
     };
 
-    // Update player stats
-    const newStats = {
+    const tx: Transaction = {
+      id: generateTxId(),
+      timestamp: new Date().toISOString(),
+      type: 'buy',
+      coinName,
+      quantity,
+      pricePerUnit: adjustedPrice,
+      totalValue: quantity * adjustedPrice,
+      fee,
+      balanceAfter: newBalance,
+    };
+
+    const newStats: PlayerStats = {
       ...playerStats,
       totalTrades: playerStats.totalTrades + 1,
+      transactions: [tx, ...playerStats.transactions].slice(0, 500),
     };
 
     await saveFinances(newBalance, newPortfolio, newStats);
-
-    // Update challenges and check achievements
-    await updateChallengeProgress('trade_volume', 1);
     await checkAchievement('trade', newStats.totalTrades);
 
-    // Check portfolio value achievement
-    const portfolioValue = Object.entries(newPortfolio).reduce((total, [name, entry]) => {
-      const marketItem = getMarketItemByName(prices, name);
-      const currentPrice = marketItem && typeof marketItem === 'object' ? marketItem.price : entry.avgPrice;
-      return total + (entry.quantity * currentPrice);
-    }, 0);
-    
+    const portfolioValue = Object.entries(newPortfolio).reduce(
+      (total, [name, entry]) => {
+        const marketItem = getMarketItemByName(prices, name);
+        const currentPrice =
+          marketItem && typeof marketItem === 'object'
+            ? marketItem.price
+            : entry.avgPrice;
+        return total + entry.quantity * currentPrice;
+      },
+      0
+    );
+
     await checkAchievement('portfolio', portfolioValue + newBalance);
   };
 
+  // ── sellCoin ────────────────────────────────────────────────────────────────
   const sellCoin = async (coinName: string, quantity: number, price: number) => {
     const existing = portfolio[coinName];
-    if (!existing || quantity > existing.quantity) {
+    if (!existing || quantity > existing.quantity)
       throw new Error('Insufficient coins');
-    }
 
-    // Apply event multipliers
     const eventMultiplier = getEventMultiplier(coinName);
-    const adjustedPrice = price * eventMultiplier;
-    
-    // Apply trading fee discount
-    const feeDiscount = getTradingFeeDiscount();
-    const tradingFee = 0.001 * (1 - feeDiscount); // 0.1% fee with discount
-    const totalEarnings = (quantity * adjustedPrice) * (1 - tradingFee);
-    
-    const newBalance = balance + totalEarnings;
-    const newQuantity = existing.quantity - quantity;
+    const adjustedPrice   = price * eventMultiplier;
+    const feeDiscount     = getTradingFeeDiscount();
+    const feeRate         = 0.001 * (1 - feeDiscount);
+    const fee             = quantity * adjustedPrice * feeRate;
+    const totalEarnings   = quantity * adjustedPrice - fee;
 
-    const newPortfolio = { ...portfolio };
+    const newBalance: number      = balance + totalEarnings;
+    const newPortfolio: Portfolio = { ...portfolio };
+    const newQuantity             = existing.quantity - quantity;
+
     if (newQuantity === 0) {
       delete newPortfolio[coinName];
     } else {
-      newPortfolio[coinName] = {
-        quantity: newQuantity,
-        avgPrice: existing.avgPrice,
-      };
+      newPortfolio[coinName] = { quantity: newQuantity, avgPrice: existing.avgPrice };
     }
 
-    // Calculate profit/loss for this trade
-    const costBasis = quantity * existing.avgPrice;
-    const profit = totalEarnings - costBasis;
-    const isProfitable = profit > 0;
+    const costBasis  = quantity * existing.avgPrice;
+    const profitLoss = totalEarnings - costBasis;
+    const isProfitable = profitLoss > 0;
 
-    // Update player stats
-    const newStats = {
+    const tx: Transaction = {
+      id: generateTxId(),
+      timestamp: new Date().toISOString(),
+      type: 'sell',
+      coinName,
+      quantity,
+      pricePerUnit: adjustedPrice,
+      totalValue: quantity * adjustedPrice,
+      fee,
+      profitLoss,
+      balanceAfter: newBalance,
+    };
+
+    const newStats: PlayerStats = {
       ...playerStats,
       totalTrades: playerStats.totalTrades + 1,
-      profitableTrades: isProfitable ? playerStats.profitableTrades + 1 : playerStats.profitableTrades,
-      totalProfit: playerStats.totalProfit + profit,
-      biggestWin: isProfitable && profit > playerStats.biggestWin ? profit : playerStats.biggestWin,
-      biggestLoss: !isProfitable && Math.abs(profit) > Math.abs(playerStats.biggestLoss) ? profit : playerStats.biggestLoss,
+      profitableTrades: isProfitable
+        ? playerStats.profitableTrades + 1
+        : playerStats.profitableTrades,
+      totalProfit: playerStats.totalProfit + profitLoss,
+      biggestWin:
+        isProfitable && profitLoss > playerStats.biggestWin
+          ? profitLoss
+          : playerStats.biggestWin,
+      biggestLoss:
+        !isProfitable && Math.abs(profitLoss) > Math.abs(playerStats.biggestLoss)
+          ? profitLoss
+          : playerStats.biggestLoss,
+      transactions: [tx, ...playerStats.transactions].slice(0, 500),
     };
 
     await saveFinances(newBalance, newPortfolio, newStats);
 
-    // Update challenges and check achievements
-    await updateChallengeProgress('trade_volume', 1);
     if (isProfitable) {
-      await updateChallengeProgress('profit_target', profit);
       await checkAchievement('profit', newStats.totalProfit);
     }
     await checkAchievement('trade', newStats.totalTrades);
   };
 
+  // ── buyFromMarket ───────────────────────────────────────────────────────────
   const buyFromMarket = async (name: string, quantity: number) => {
     const marketItem = getMarketItemByName(prices, name);
     if (!marketItem || typeof marketItem !== 'object' || marketItem.price === undefined) {
       throw new Error(`Asset "${name}" not found in market`);
     }
-
     await buyCoin(name, quantity, marketItem.price);
   };
 
+  // ── getEquityValue ──────────────────────────────────────────────────────────
+  const getEquityValue = useCallback((): number => {
+    return Object.entries(portfolio).reduce((total, [name, entry]) => {
+      const marketItem = getMarketItemByName(prices, name);
+      const currentPrice =
+        marketItem && typeof marketItem === 'object'
+          ? marketItem.price
+          : entry.avgPrice;
+      return total + entry.quantity * currentPrice;
+    }, 0);
+  }, [portfolio, prices]);
+
+  // ── getRecentTransactions ───────────────────────────────────────────────────
+  const getRecentTransactions = (days: number = 7): Transaction[] => {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    return playerStats.transactions.filter(
+      (tx) => new Date(tx.timestamp) >= cutoff
+    );
+  };
+
+  // ── getDailyPnL ─────────────────────────────────────────────────────────────
+  const getDailyPnL = (days: number = 7): { date: string; pnl: number }[] => {
+    const result: Record<string, number> = {};
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+
+    playerStats.transactions
+      .filter((tx) => tx.type === 'sell' && new Date(tx.timestamp) >= cutoff)
+      .forEach((tx) => {
+        const date = tx.timestamp.slice(0, 10);
+        result[date] = (result[date] || 0) + (tx.profitLoss ?? 0);
+      });
+
+    return Object.entries(result)
+      .map(([date, pnl]) => ({ date, pnl }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  };
+
+  // ── Return ──────────────────────────────────────────────────────────────────
   return {
     balance,
     portfolio,
     lastUpdate,
     playerStats,
+    wlcBalance,
+    totalPoints,
     isLoading,
     updateBalance,
     buyCoin,
     sellCoin,
     buyFromMarket,
+    redeemPointsForWLC,
+    getEquityValue,
+    getRecentTransactions,
+    getDailyPnL,
   };
 }
