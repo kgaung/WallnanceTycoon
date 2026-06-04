@@ -94,3 +94,5 @@ dist/
 
 # Netlify
 .netlify/
+.vercel
+.env*
