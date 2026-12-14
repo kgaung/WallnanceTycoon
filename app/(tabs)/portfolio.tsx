@@ -6,7 +6,7 @@ import GameButton from '@/src/components/buttons/GameButton';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useMarketPrices } from '@/src/hooks/market/useMarketPrices';
 import { useNavigation } from 'expo-router';
-import { saveGameData } from '@/utils/saveGame';
+import { saveGameData, STORAGE_KEYS } from '@/utils/saveGame';
 import { useEffect, useState } from 'react';
 import { useCompanyShares } from '@/src/hooks/useCompanyShares';
 import DetailedChart from '@/src/components/charts/DetailedChart';
@@ -57,11 +57,8 @@ export default function PortfolioScreen() {
 
   useEffect(() => {
     const saveData = async () => {
-      const gameData = {
-        balance,
-        portfolio,
-      };
-      await saveGameData(gameData);
+      await saveGameData(STORAGE_KEYS.BALANCE, balance);
+      await saveGameData(STORAGE_KEYS.PORTFOLIO, portfolio);
     };
     saveData();
   }, [balance, portfolio]);

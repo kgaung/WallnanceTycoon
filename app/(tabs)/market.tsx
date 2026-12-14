@@ -6,7 +6,7 @@ import Layout from '@/src/constants/Layout';
 import GameButton from '@/src/components/buttons/GameButton';
 import { useMarketNews } from '@/src/hooks/market/useMarketNews';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
-import { saveGameData } from '@/utils/saveGame';
+import { saveGameData, STORAGE_KEYS } from '@/utils/saveGame';
 import { useMarketPrices } from '@/src/hooks/market/useMarketPrices';
 import { useCompanyShares } from '@/src/hooks/useCompanyShares';
 
@@ -132,11 +132,13 @@ export default function MarketScreen() {
         }
         await buyCoin(selectedCoin.name, amount, selectedCoin.price);
         generateNews(1);
-        await saveGameData({ balance, portfolio });
+        await saveGameData(STORAGE_KEYS.BALANCE, balance);
+        await saveGameData(STORAGE_KEYS.PORTFOLIO, portfolio);
       } else {
         await sellCoin(selectedCoin.name, amount, selectedCoin.price);
         generateNews(1);
-        await saveGameData({ balance, portfolio });
+        await saveGameData(STORAGE_KEYS.BALANCE, balance);
+        await saveGameData(STORAGE_KEYS.PORTFOLIO, portfolio);
       }
       setShowCoinFlip(true);
       setTimeout(() => {
