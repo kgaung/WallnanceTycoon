@@ -16,6 +16,10 @@ import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { useGameEvents } from '@/src/hooks/useGameEvents';
 import { useLearningSystem } from '@/src/hooks/useLearningSystem';
+import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
+import ChristmasFestivalCard from '@/src/components/seasonal/ChristmasFestivalCard';
+import ChristmasSnowfall from '@/src/components/seasonal/ChristmasSnowfall';
+import { isChristmasSeason } from '@/src/constants/seasonal';
 import { DailyChallenge, GameEvent } from '@/src/types/game';
 
 type EventsTab = 'active' | 'upcoming' | 'challenges';
@@ -54,8 +58,10 @@ export default function EventsScreen() {
   const isSmallScreen = width < 400;
   const { events, activeEvents } = useGameEvents();
   const { dailyChallenges, isLoading } = useLearningSystem();
+  const { creditRewardCurrencies, isLoading: financesLoading } = usePlayerFinances();
   const [selectedTab, setSelectedTab] = useState<EventsTab>('active');
   const [now, setNow] = useState(Date.now());
+  const christmasIsActive = isChristmasSeason(new Date(now));
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -234,6 +240,17 @@ export default function EventsScreen() {
           </View>
         </View>
 
+        {christmasIsActive && (
+          <View style={styles.christmasCardWrap}>
+            <ChristmasFestivalCard
+              dailyChallenges={dailyChallenges}
+              challengesLoading={isLoading}
+              financesLoading={financesLoading}
+              creditRewardCurrencies={creditRewardCurrencies}
+            />
+          </View>
+        )}
+
         <View style={styles.tabBar}>
           {tabs.map(({ id, label, count, Icon }) => {
             const selected = selectedTab === id;
@@ -338,6 +355,7 @@ export default function EventsScreen() {
           </View>
         )}
       </ScrollView>
+      {christmasIsActive && <ChristmasSnowfall />}
     </View>
   );
 }
@@ -362,6 +380,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     borderColor: Colors.border,
     ...Layout.shadows.medium,
   },
+  christmasCardWrap: { marginBottom: Layout.spacing.lg },
   pageHeaderSmall: { padding: Layout.spacing.md, marginTop: Layout.spacing.sm },
   headerEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
   eyebrowText: {

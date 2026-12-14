@@ -3,6 +3,8 @@
 
 🐾 Added Mochi's animated tutorial dialogue with an original retro pixel voice effect that follows the Sound Effects setting.
 
+🎄 Added a December-only Winter Festival with gentle snowfall on Home and Events, an original seasonal instrumental controlled by the Music setting, daily ornament challenges, and a one-time festive badge plus 2,500-coin gift. The seasonal effects and music automatically switch off after December, including when the app remains open across New Year.
+
 [v1.9.0] - 2026-12-14
 🧺 Added direct selling from Assets with a quantity editor, sell-all shortcut, proceeds estimate, input validation, and visible trade errors. Players can now sell partial or full holdings without searching for them in Market.
 

@@ -25,7 +25,8 @@ config.resolver.assetExts = [
   'jpeg',
   'gif',
   'webp',
-  'svg'
+  'svg',
+  'ogg'
 ];
 
 // Add resolver for better module resolution

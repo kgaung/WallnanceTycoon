@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { useSettings } from '@/src/hooks/settings/useSettings';
+import { isChristmasSeason } from '@/src/constants/seasonal';
 
 interface AudioControls {
   playSoundEffect: () => void;
@@ -12,7 +13,15 @@ const AudioControlsContext = createContext<AudioControls | null>(null);
 
 export function AudioProvider({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
-  const musicPlayer = useAudioPlayer(require('@/src/assets/audio/cozy-garden-loop.wav'));
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const musicSource = isChristmasSeason(now)
+    ? require('@/src/assets/audio/silent-night-hww.ogg')
+    : require('@/src/assets/audio/cozy-garden-loop.wav');
+  const musicPlayer = useAudioPlayer(musicSource);
   const soundPlayer = useAudioPlayer(require('@/src/assets/audio/soft-click.wav'));
   const talkPlayer = useAudioPlayer(require('@/src/assets/audio/mochi-talk.wav'));
   const [audioModeReady, setAudioModeReady] = useState(false);
@@ -46,7 +55,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     if (!audioModeReady) return;
 
     musicPlayer.loop = true;
-    musicPlayer.volume = 0.1;
+    musicPlayer.volume = isChristmasSeason(now) ? 0.04 : 0.1;
 
     if (settings.musicEnabled) {
       setMusicEnabled(true);
@@ -55,7 +64,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     }
 
     return () => musicPlayer.pause();
-  }, [audioModeReady, musicPlayer, settings.musicEnabled, setMusicEnabled]);
+  }, [audioModeReady, musicPlayer, now, settings.musicEnabled, setMusicEnabled]);
 
   const playSoundEffect = useCallback(() => {
     if (!settings.soundEnabled) return;

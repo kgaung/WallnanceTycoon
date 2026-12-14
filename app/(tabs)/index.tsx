@@ -6,6 +6,8 @@ import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useMarketPrices } from '../../src/hooks/market/useMarketPrices';
 import { useCompanyName } from '../../src/hooks/useCompanyName';
 import { useMarketNews } from '../../src/hooks/market/useMarketNews';
+import ChristmasSnowfall from '@/src/components/seasonal/ChristmasSnowfall';
+import { isChristmasSeason } from '@/src/constants/seasonal';
 
 function formatMoney(value: number): string {
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
@@ -46,6 +48,7 @@ export default function HomeScreen() {
 
   const styles = StyleSheet.create({
     screen: { flex: 1, backgroundColor: Colors.background },
+    scrollView: { flex: 1 },
     content: {
       width: '100%',
       maxWidth: 1120,
@@ -195,7 +198,8 @@ export default function HomeScreen() {
   ];
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <View style={styles.screen}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         <Text style={styles.eyebrow}>WALLNANCE TYCOON</Text>
         <View style={styles.welcomeRow}>
@@ -338,6 +342,8 @@ export default function HomeScreen() {
           ))}
         </View>
       </View>
-    </ScrollView>
+      </ScrollView>
+      {isChristmasSeason() && <ChristmasSnowfall />}
+    </View>
   );
 }

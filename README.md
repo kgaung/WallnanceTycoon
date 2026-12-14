@@ -15,6 +15,7 @@
 - 🧾 **WLC Token Integration** – Stablecoin with perks, unlocks, and whitepaper  
 - 🎮 **Immersive UI** – Real-world exchange vibe with sleek modal & responsive design  
 - 🐱 **Mochi's Tutorial** – A replayable pixel-cat guide with animated dialogue and retro voice blips controlled in Settings
+- 🎄 **Winter Festival** – December snowfall, an original seasonal instrumental, and daily ornament challenges with a festive reward
 - 🔍 **Sorting & Filtering** – Sort by price, volume, change %, and more  
 - 📊 **Performance Badge** – Daily/30-day P&L and pie chart for asset distribution  
 - 🤖 **Bot Traders** – (Coming soon) AI players with evolving strategies  
