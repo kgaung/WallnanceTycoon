@@ -233,7 +233,7 @@ const translations: Record<string, Translation> = {
   'WLC (Wallnance Coin)': { en: 'WLC (Wallnance Coin)', es: 'WLC (Wallnance Coin)', fr: 'WLC (Wallnance Coin)' },
   Volatility: { en: 'Volatility', es: 'Volatilidad', fr: 'Volatilité' },
   Volume: { en: 'Volume', es: 'Volumen', fr: 'Volume' },
-  'Version 1.9.0': { en: 'Version 1.9.0', es: 'Versión 1.9.0', fr: 'Version 1.9.0' },
+  'Version 1.10.0': { en: 'Version 1.10.0', es: 'Versión 1.10.0', fr: 'Version 1.10.0' },
   '🚀 WALLNANCE': { en: '🚀 WALLNANCE', es: '🚀 WALLNANCE', fr: '🚀 WALLNANCE' },
   'TYCOON 💼': { en: 'TYCOON 💼', es: 'MAGNATE 💼', fr: 'TYCOON 💼' },
   '🎁 Rewards Center': { en: '🎁 Rewards Center', es: '🎁 Centro de recompensas', fr: '🎁 Centre de récompenses' },

@@ -360,7 +360,7 @@ export default function SettingsScreen() {
 
         <View style={[styles.versionContainer, isSmallScreen && styles.versionContainerSmall]}>
           <Text style={[styles.versionText, isSmallScreen && styles.versionTextSmall]}>
-            Version 1.9.0
+            Version 1.10.0
           </Text>
         </View>
       </ScrollView>

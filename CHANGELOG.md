@@ -1,5 +1,5 @@
 📦 Wallnance Tycoon – Changelog
-[Unreleased]
+[v1.10.0] - 2026-12-15 · Christmas Edition
 
 🐾 Added Mochi's animated tutorial dialogue with an original retro pixel voice effect that follows the Sound Effects setting.
 
@@ -16,6 +16,8 @@
 👤 Added locally saved pixel-art profile avatars and made profile-name edits sync across the home screen, saved-player list, and game data. Removed the duplicate name editor from Settings.
 
 ⚙ Marked Competitor AI Difficulty as Coming Soon while the competitor feature is postponed.
+
+🎶 Added Save-Me-Pie and The Simplest Things to the December music rotation alongside the Jingle Bells/Silent Night instrumental and original Wallnance theme. All tracks follow the Music setting and play at soft volume.
 
 [v1.9.0] - 2026-12-14
 🧺 Added direct selling from Assets with a quantity editor, sell-all shortcut, proceeds estimate, input validation, and visible trade errors. Players can now sell partial or full holdings without searching for them in Market.

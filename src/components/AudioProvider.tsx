@@ -5,7 +5,8 @@ import { isChristmasSeason } from '@/src/constants/seasonal';
 
 const WINTER_MUSIC_TRACKS = [
   require('@/src/assets/audio/Save-Me-Pie.mp3'),
-  require('@/src/assets/audio/silent-night-hww.ogg'),
+  require('@/src/assets/audio/The_Simplest_Things.mp3'),
+  require('@/src/assets/audio/winter-carols-ambient.wav'),
   require('@/src/assets/audio/wallnance-winter-theme.wav'),
 ];
 
