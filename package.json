@@ -75,6 +75,17 @@
     "expo": "^53.0.12",
     "typescript": "^5.8.3"
   },
+  "overrides": {
+    "caller-path": {
+      "caller-callsite": {
+        "callsites": "^3.1.0"
+      }
+    },
+    "caller-callsite": {
+      "callsites": "^3.1.0"
+    },
+    "callsites": "^3.1.0"
+  },
   "expo": {
     "doctor": {
       "reactNativeDirectoryCheck": {
