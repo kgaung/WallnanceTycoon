@@ -14,7 +14,6 @@ import { router } from 'expo-router';
 import BaseColors from '../../constants/Colors';
 import Layout from '../../constants/Layout';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
-import GameLogo from './GameLogo';
 import GameButton from '../buttons/GameButton';
 import { useCompanyName } from '../../hooks/useCompanyName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -26,9 +25,11 @@ export default function StartupScreen() {
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [nameError, setNameError] = useState('');
   const [previousPlayers, setPreviousPlayers] = useState<string[]>([]);
+  const [isCreatingNewPlayer, setIsCreatingNewPlayer] = useState(false);
   const { setCompanyName: setPlayerName } = useCompanyName();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
+  const floatAnim = useRef(new Animated.Value(0)).current;
   
   useEffect(() => {
     loadPreviousPlayers();
@@ -44,7 +45,25 @@ export default function StartupScreen() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, []);
+
+    const floatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: 1,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    floatLoop.start();
+
+    return () => floatLoop.stop();
+  }, [fadeAnim, floatAnim, slideAnim]);
 
   const loadPreviousPlayers = async () => {
     try {
@@ -90,7 +109,7 @@ export default function StartupScreen() {
       };
       await AsyncStorage.setItem('gameData', JSON.stringify(newGameData));
       router.replace('/(tabs)');
-    } catch (error) {
+    } catch {
       setNameError('Failed to save player name. Please try again.');
     }
   };
@@ -109,7 +128,7 @@ export default function StartupScreen() {
         await AsyncStorage.setItem('gameData', JSON.stringify(defaultData));
       }
       router.replace('/(tabs)');
-    } catch (error) {
+    } catch {
       setNameError('Failed to select player. Please try again.');
     }
   };
@@ -141,16 +160,44 @@ export default function StartupScreen() {
             }
           ]}
         >
-          <View style={{ alignItems: 'center', marginBottom: 20 }}>
-            <Text style={styles.logoTitle}>🚀 WALLNANCE</Text>
-            <Text style={styles.logoSubtitle}>TYCOON 💼</Text>
+          <View style={styles.heroCard}>
+            <View style={styles.heroTag}>
+              <Text style={styles.heroTagText}>A COZY LITTLE MARKET ADVENTURE</Text>
+            </View>
+            <View style={styles.heroTop}>
+              <View style={styles.heroCopy}>
+                <Text style={styles.logoTitle}>WALLNANCE</Text>
+                <Text style={styles.logoSubtitle}>TYCOON</Text>
+              </View>
+              <Animated.View
+                style={[
+                  styles.heroMascot,
+                  {
+                    transform: [{
+                      translateY: floatAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, -8],
+                      }),
+                    }],
+                  },
+                ]}
+              >
+                <Text style={styles.heroMascotText}>🏡</Text>
+              </Animated.View>
+            </View>
+            <Text style={styles.subtitle}>Grow a tiny trading desk into a thriving empire.</Text>
+            <View style={styles.gardenRow}>
+              <Text style={styles.gardenEmoji}>🌱</Text>
+              <Text style={styles.gardenEmoji}>🪙</Text>
+              <Text style={styles.gardenEmoji}>🍯</Text>
+              <Text style={styles.gardenEmoji}>🌼</Text>
+            </View>
           </View>
           
-          <Text style={styles.subtitle}>Build a coin company. Rule the memeverse!</Text>
-          
-          {previousPlayers.length > 0 && (
+          {previousPlayers.length > 0 && !isCreatingNewPlayer && (
             <View style={styles.previousNamesContainer}>
-              <Text style={styles.previousNamesTitle}>Previous Players</Text>
+              <Text style={styles.previousNamesTitle}>Welcome back, tycoon</Text>
+              <Text style={styles.previousNamesHint}>Choose a saved player to continue.</Text>
               {previousPlayers.map((name, index) => (
                 <TouchableOpacity
                   key={index}
@@ -160,16 +207,33 @@ export default function StartupScreen() {
                   <Text style={styles.previousNameText}>{name}</Text>
                 </TouchableOpacity>
               ))}
+              <TouchableOpacity
+                style={styles.newPlayerButton}
+                onPress={() => setIsCreatingNewPlayer(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.newPlayerButtonText}>＋ Start a new town</Text>
+              </TouchableOpacity>
             </View>
           )}
           
-          {previousPlayers.length === 0 && (
-            <>
+          {(previousPlayers.length === 0 || isCreatingNewPlayer) && (
+            <View style={styles.playerForm}>
+              {previousPlayers.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setIsCreatingNewPlayer(false)}
+                  style={styles.backButton}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.backButtonText}>← Back to saved players</Text>
+                </TouchableOpacity>
+              )}
               <View style={styles.inputContainer}>
-                <Text style={styles.inputLabel}>Create New Player</Text>
+                <Text style={styles.inputLabel}>What should we call you?</Text>
+                <Text style={styles.inputHint}>Pick a name for your new market adventure.</Text>
                 <TextInput
                   style={[styles.input, nameError ? styles.inputError : null]}
-                  placeholder="e.g. ToTheMoon Player 🚀"
+                  placeholder="e.g. Maple Market"
                   placeholderTextColor={Colors.neutral[400]}
                   value={playerNameInput}
                   onChangeText={handlePlayerNameChange}
@@ -181,13 +245,13 @@ export default function StartupScreen() {
 
               <View style={styles.buttonContainer}>
                 <GameButton
-                  title="🎮 Start Game"
+                  title="🌱  Start my town"
                   onPress={handleStartGame}
                   style={styles.startButton}
                   textStyle={styles.startButtonText}
                 />
               </View>
-            </>
+            </View>
           )}
         </Animated.View>
       </ScrollView>
@@ -207,70 +271,166 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     flexGrow: 1,
     justifyContent: 'center',
     padding: Layout.spacing.lg,
+    paddingVertical: Layout.spacing.xl,
   },
   content: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+  },
+  heroCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 30,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Layout.spacing.lg,
+    marginBottom: Layout.spacing.lg,
+    overflow: 'hidden',
+    ...Layout.shadows.medium,
+  },
+  heroTag: {
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.secondary[100],
+    borderRadius: Layout.borderRadius.pill,
+    paddingHorizontal: Layout.spacing.md,
+    paddingVertical: Layout.spacing.xs,
+    marginBottom: Layout.spacing.md,
+  },
+  heroTagText: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.secondary[700],
+    fontSize: 10,
+    letterSpacing: 1,
+  },
+  heroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroCopy: { flex: 1 },
+  heroMascot: {
+    width: 76,
+    height: 76,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: Colors.primary[50],
+    borderRadius: 26,
+    marginLeft: Layout.spacing.md,
+  },
+  heroMascotText: { fontSize: 43 },
+  gardenRow: {
+    flexDirection: 'row',
+    gap: Layout.spacing.sm,
+    marginTop: Layout.spacing.md,
+  },
+  gardenEmoji: {
+    fontSize: 21,
+    width: 38,
+    height: 38,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    backgroundColor: Colors.background,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  playerForm: {
     width: '100%',
-    maxWidth: 450,
-    alignSelf: 'center',
+    backgroundColor: Colors.card,
+    borderRadius: Layout.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Layout.spacing.lg,
+    ...Layout.shadows.small,
   },
   subtitle: {
     fontFamily: 'Nunito-SemiBold',
-    fontSize: 18,
-    color: Colors.primary[700],
+    fontSize: 16,
+    color: Colors.textSecondary,
+    lineHeight: 23,
+    marginTop: Layout.spacing.sm,
+  },
+  previousNamesHint: {
+    fontFamily: 'Nunito-Regular',
+    color: Colors.textSecondary,
     textAlign: 'center',
-    marginTop: Layout.spacing.md,
-    marginBottom: Layout.spacing.xl,
+    fontSize: 13,
+    marginTop: -Layout.spacing.xs,
+    marginBottom: Layout.spacing.md,
   },
   previousNamesContainer: {
     width: '100%',
-    marginBottom: Layout.spacing.xl,
     backgroundColor: Colors.card,
     borderRadius: Layout.borderRadius.lg,
-    padding: Layout.spacing.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Layout.spacing.lg,
     ...Layout.shadows.small,
   },
   previousNamesTitle: {
     fontFamily: 'Nunito-Bold',
-    fontSize: 16,
-    color: Colors.primary[600],
+    fontSize: 20,
+    color: Colors.text,
     marginBottom: Layout.spacing.md,
     textAlign: 'center',
   },
   previousNameButton: {
-    backgroundColor: Colors.primary[50],
+    backgroundColor: Colors.background,
     borderRadius: Layout.borderRadius.md,
     padding: Layout.spacing.md,
     marginBottom: Layout.spacing.sm,
-    borderWidth: 2,
-    borderColor: Colors.primary[200],
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   previousNameText: {
     fontFamily: 'Nunito-SemiBold',
     fontSize: 16,
-    color: Colors.primary[700],
+    color: Colors.text,
     textAlign: 'center',
+  },
+  newPlayerButton: {
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Layout.borderRadius.md,
+    backgroundColor: Colors.accent[100],
+    marginTop: Layout.spacing.sm,
+  },
+  newPlayerButtonText: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.primary[700],
+    fontSize: 14,
+  },
+  backButton: { alignSelf: 'flex-start', marginBottom: Layout.spacing.md },
+  backButtonText: {
+    fontFamily: 'Nunito-SemiBold',
+    color: Colors.primary[600],
+    fontSize: 13,
   },
   inputContainer: {
     width: '100%',
-    marginBottom: Layout.spacing.xl,
+    marginBottom: Layout.spacing.lg,
   },
   inputLabel: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 16,
-    color: Colors.primary[700],
+    fontFamily: 'Nunito-Bold',
+    fontSize: 17,
+    color: Colors.text,
     marginBottom: Layout.spacing.sm,
+  },
+  inputHint: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginBottom: Layout.spacing.md,
   },
   input: {
     fontFamily: 'Nunito-Regular',
-    backgroundColor: Colors.card,
+    backgroundColor: Colors.background,
     borderRadius: Layout.borderRadius.md,
-    borderWidth: 2,
-    borderColor: Colors.primary[200],
+    borderWidth: 1,
+    borderColor: Colors.border,
     padding: Layout.spacing.md,
     fontSize: 16,
-    color: Colors.neutral[800],
+    color: Colors.text,
     ...Layout.shadows.small,
   },
   inputError: {
@@ -287,24 +447,21 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     gap: Layout.spacing.md,
   },
   startButton: {
-    backgroundColor: Colors.buttons.start,
+    backgroundColor: Colors.primary[600],
   },
   startButtonText: {
-    color: Colors.neutral[800],
+    color: '#FFFCF5',
   },
   logoTitle: {
-    fontSize: 34,
-    fontWeight: 'bold',
-    color: '#6A5ACD',
-    letterSpacing: 1.5,
-    textAlign: 'center',
+    fontFamily: 'Nunito-Bold',
+    fontSize: 31,
+    color: Colors.primary[700],
+    letterSpacing: 1.2,
   },
   logoSubtitle: {
-    fontSize: 22,
-    fontWeight: '600',
-    color: '#FF6347',
-    letterSpacing: 1.2,
-    textAlign: 'center',
-    marginTop: 4,
+    fontFamily: 'Nunito-Bold',
+    fontSize: 18,
+    color: Colors.secondary[600],
+    letterSpacing: 3,
   }
 });

@@ -8,7 +8,6 @@ import Layout from '@/src/constants/Layout';
 import GameButton from '@/src/components/buttons/GameButton';
 import { useMarketNews } from '@/src/hooks/market/useMarketNews';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
-import { saveGameData, STORAGE_KEYS } from '@/utils/saveGame';
 import { useMarketPrices } from '@/src/hooks/market/useMarketPrices';
 import { useCompanyShares } from '@/src/hooks/useCompanyShares';
 
@@ -104,6 +103,18 @@ export default function MarketScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 600;
   const isSmallScreen = width < 400;
+  const pulseAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const pulseLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1, duration: 1100, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 0, duration: 1100, useNativeDriver: true }),
+      ])
+    );
+    pulseLoop.start();
+    return () => pulseLoop.stop();
+  }, [pulseAnim]);
 
   const handleCoinPress = (coin: Coin) => {
     setSelectedCoin(coin);
@@ -134,14 +145,10 @@ export default function MarketScreen() {
           return;
         }
         await buyCoin(selectedCoin.name, amount, selectedCoin.price);
-        generateNews(1);
-        await saveGameData(STORAGE_KEYS.BALANCE, balance);
-        await saveGameData(STORAGE_KEYS.PORTFOLIO, portfolio);
+        if (activeTab === 'trading') generateNews(1);
       } else {
         await sellCoin(selectedCoin.name, amount, selectedCoin.price);
-        generateNews(1);
-        await saveGameData(STORAGE_KEYS.BALANCE, balance);
-        await saveGameData(STORAGE_KEYS.PORTFOLIO, portfolio);
+        if (activeTab === 'trading') generateNews(1);
       }
       setShowCoinFlip(true);
       setTimeout(() => {
@@ -303,6 +310,7 @@ export default function MarketScreen() {
     impact: number;
     type: 'positive' | 'negative' | 'neutral';
     timestamp: Date | string;
+    applied?: boolean;
   }
 
   const NewsCard = ({ item }: { item: NewsItem }) => {
@@ -338,6 +346,9 @@ export default function MarketScreen() {
         <Text style={[styles.newsImpact, getImpactStyle(), isSmallScreen && styles.newsImpactSmall]}>
           {item.impact > 0 ? '+' : ''}{item.impact}% Impact
         </Text>
+        <Text style={styles.newsReaction}>
+          {item.applied ? 'Market reaction applied' : 'Price update pending'}
+        </Text>
       </View>
     );
   };
@@ -359,6 +370,40 @@ export default function MarketScreen() {
           <Text style={[styles.balance, isSmallScreen && styles.balanceSmall]}>
             💰 Balance: {formatMoney(balance)}
           </Text>
+        </View>
+
+        <View style={[styles.marketHero, isSmallScreen && styles.marketHeroSmall]}>
+          <View style={styles.marketHeroTop}>
+            <View style={styles.marketHeroCopy}>
+              <View style={styles.marketEyebrowRow}>
+                <Animated.View
+                  style={[
+                    styles.liveDot,
+                    {
+                      opacity: pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }),
+                      transform: [{
+                        scale: pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1.12] }),
+                      }],
+                    },
+                  ]}
+                />
+                <Text style={styles.marketEyebrow}>THE MARKET GARDEN</Text>
+              </View>
+              <Text style={[styles.marketHeroTitle, isSmallScreen && styles.marketHeroTitleSmall]}>
+                Let good ideas grow.
+              </Text>
+              <Text style={[styles.marketHeroCaption, isSmallScreen && styles.marketHeroCaptionSmall]}>
+                Make thoughtful moves across coins and company stocks.
+              </Text>
+            </View>
+            <Text style={styles.marketHeroPlant}>🪴</Text>
+          </View>
+          <View style={styles.marketHeroFooter}>
+            <Text style={styles.marketHeroCount}>{marketPrices.length} coins</Text>
+            <Text style={styles.marketHeroSeparator}>·</Text>
+            <Text style={styles.marketHeroCount}>{companyShares.length} stocks</Text>
+            <Text style={styles.marketHeroHint}>A fresh market, every day</Text>
+          </View>
         </View>
 
         <View style={[styles.tabContainer, isSmallScreen && styles.tabContainerSmall]}>
@@ -397,7 +442,7 @@ export default function MarketScreen() {
               <View style={[styles.trendingBanner, isSmallScreen && styles.trendingBannerSmall]}>
                 <TrendingUp size={isSmallScreen ? 20 : 24} color={Colors.warning[600]} style={styles.trendingIcon} />
                 <Text style={[styles.trendingText, isSmallScreen && styles.trendingTextSmall]}>
-                  Trending: {news[news.length - 1].coin} {news[news.length - 1].impact > 0 ? '+' : ''}{news[news.length - 1].impact}% 🚀
+                  Trending: {news[0].coin} {news[0].impact > 0 ? '+' : ''}{news[0].impact}% · {news[0].applied ? 'price updated' : 'impact pending'}
                 </Text>
               </View>
             )}
@@ -803,6 +848,82 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   titleSmall: {
     fontSize: 24,
   },
+  marketHero: {
+    backgroundColor: Colors.primary[50],
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: Colors.primary[200],
+    padding: Layout.spacing.lg,
+    marginBottom: Layout.spacing.lg,
+  },
+  marketHeroSmall: {
+    padding: Layout.spacing.md,
+  },
+  marketHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  marketHeroCopy: { flex: 1 },
+  marketEyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: Layout.spacing.sm,
+  },
+  liveDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: Colors.success[500],
+    marginRight: Layout.spacing.xs,
+  },
+  marketEyebrow: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.secondary[700],
+    fontSize: 10,
+    letterSpacing: 1.1,
+  },
+  marketHeroTitle: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.text,
+    fontSize: 24,
+  },
+  marketHeroTitleSmall: { fontSize: 20 },
+  marketHeroCaption: {
+    fontFamily: 'Nunito-Regular',
+    color: Colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: Layout.spacing.xs,
+  },
+  marketHeroCaptionSmall: { fontSize: 12, lineHeight: 17 },
+  marketHeroPlant: {
+    fontSize: 40,
+    marginLeft: Layout.spacing.sm,
+  },
+  marketHeroFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: Colors.primary[200],
+    marginTop: Layout.spacing.md,
+    paddingTop: Layout.spacing.sm,
+  },
+  marketHeroCount: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.primary[700],
+    fontSize: 12,
+  },
+  marketHeroSeparator: {
+    color: Colors.primary[400],
+    marginHorizontal: Layout.spacing.xs,
+  },
+  marketHeroHint: {
+    fontFamily: 'Nunito-Regular',
+    color: Colors.textSecondary,
+    fontSize: 11,
+    marginLeft: 'auto',
+  },
   wlcButton: {
     alignSelf: 'flex-end',
     backgroundColor: Colors.primary[50],
@@ -861,7 +982,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     borderRadius: Layout.borderRadius.md,
   },
   activeTab: {
-    backgroundColor: Colors.primary[50],
+    backgroundColor: Colors.secondary[100],
   },
   tabText: {
     fontFamily: 'Nunito-SemiBold',
@@ -1191,6 +1312,12 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   newsImpactSmall: {
     fontSize: 12,
+  },
+  newsReaction: {
+    fontFamily: 'Nunito-SemiBold',
+    fontSize: 11,
+    color: Colors.neutral[500],
+    marginTop: 4,
   },
   positiveImpact: {
     color: Colors.success[600],
@@ -1539,18 +1666,18 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   // WLC Modal styles
   wlcModalContent: {
-    backgroundColor: '#16213e',
+    backgroundColor: Colors.card,
     borderRadius: Layout.borderRadius.lg,
     width: '90%',
     maxWidth: 450,
     padding: Layout.spacing.xl,
     gap: Layout.spacing.md,
     borderWidth: 1.5,
-    borderColor: '#38bdf8',
-    shadowColor: '#38bdf8',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.5,
-    shadowRadius: 18,
+    borderColor: Colors.accent[400],
+    shadowColor: '#51412F',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
     elevation: 10,
   },
   wlcModalContentSmall: {
@@ -1560,7 +1687,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   wlcModalTitle: {
     fontFamily: 'Nunito-Bold',
     fontSize: 22,
-    color: '#f8fafc',
+    color: Colors.text,
     textAlign: 'center',
   },
   wlcModalTitleSmall: {
@@ -1569,7 +1696,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   wlcModalSubtitle: {
     fontFamily: 'Nunito-Bold',
     fontSize: 16,
-    color: '#94a3b8',
+    color: Colors.textSecondary,
     textAlign: 'center',
     marginBottom: Layout.spacing.sm,
     letterSpacing: 0.4,
@@ -1580,7 +1707,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   wlcModalDescription: {
     fontFamily: 'Nunito-Regular',
     fontSize: 14,
-    color: '#e2e8f0',
+    color: Colors.textSecondary,
     lineHeight: 22,
     textAlign: 'center',
     marginBottom: Layout.spacing.sm,

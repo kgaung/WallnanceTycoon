@@ -104,8 +104,8 @@ export default function TabLayout() {
   };
 
   const tabScreenOptions = {
-    tabBarActiveTintColor: Colors.primary[600],
-    tabBarInactiveTintColor: Colors.neutral[400],
+    tabBarActiveTintColor: Colors.primary[700],
+    tabBarInactiveTintColor: Colors.neutral[500],
     tabBarStyle: StyleSheet.flatten([
       styles.tabBar,
       {
@@ -116,8 +116,12 @@ export default function TabLayout() {
         // When a maxWidth is provided, use it and center the bar on large screens.
         width: config.maxWidth ? config.maxWidth : undefined,
         alignSelf: config.maxWidth ? ('center' as const) : ('stretch' as const),
-        borderTopWidth: isWeb ? 1 : 0.5,
-        shadowOpacity: isWeb ? 0.15 : 0.1,
+        borderTopWidth: isDesktop ? 1 : isWeb ? 1 : 0,
+        borderWidth: isDesktop ? 0 : 1,
+        borderRadius: isDesktop ? 0 : 22,
+        marginHorizontal: isDesktop ? 0 : 10,
+        marginBottom: isDesktop ? 0 : 8,
+        shadowOpacity: isWeb ? 0.12 : 0.08,
         elevation: isWeb ? 8 : 10,
       },
       isWeb ? styles.tabBarWeb : null,
@@ -167,7 +171,7 @@ export default function TabLayout() {
             fontSize: isDesktop ? 16 : isTablet ? 14 : 12,
           }
         ]}>
-          {getFormattedTime()} · {formatMoney(balance)}
+          🌿 {getFormattedTime()} · {formatMoney(balance)}
         </Text>
       </View>
 
@@ -319,27 +323,25 @@ export default function TabLayout() {
 
 const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   tabBar: {
-    // Standard, in-flow bottom tab bar
     backgroundColor: Colors.card,
     borderTopColor: Colors.border,
     borderTopWidth: 1,
     justifyContent: 'space-around',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
+    shadowColor: '#51412F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
     elevation: 6,
-    position: 'relative', // keep in normal layout flow
+    position: 'relative',
     left: 0,
     right: 0,
-    borderRadius: 0,
     overflow: 'visible',
     paddingBottom: Platform.OS === 'ios' ? 8 : 4,
   },
   tabBarWeb: {
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    boxShadow: '0 -2px 8px rgba(0, 0, 0, 0.15)',
+    boxShadow: '0 -2px 8px rgba(57, 40, 26, 0.12)',
   },
   tabBarDesktop: {
     // Desktop uses full-width horizontal layout like mobile
@@ -356,14 +358,14 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   tabBarTablet: {
     // Minor tweaks for tablet but keep standard bottom bar
-    borderRadius: 0,
-    marginHorizontal: 0,
-    marginBottom: 0,
+    borderRadius: 22,
+    marginHorizontal: 10,
+    marginBottom: 8,
     borderTopWidth: 1,
     borderColor: Colors.border,
   },
   tabBarLabel: {
-    fontFamily: 'Nunito-SemiBold',
+    fontFamily: 'Nunito-Bold',
     textAlign: 'center',
     marginBottom: 0,
   },
@@ -381,28 +383,30 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     paddingHorizontal: 4,
   },
   tabIconContainerActive: {
-    backgroundColor: Colors.primary[100],
-    transform: [{ scale: 1.1 }],
+    backgroundColor: Colors.accent[100],
+    borderRadius: 16,
   },
   playTimeOverlay: {
     position: 'absolute',
-    backgroundColor: Colors.secondary?.[500] || Colors.accent[500],
+    backgroundColor: Colors.accent[300],
+    borderWidth: 1,
+    borderColor: Colors.accent[400],
     zIndex: 999,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: '#51412F',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
     elevation: 5,
     ...(Platform.OS === 'web' && {
-      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
+      boxShadow: '0 4px 12px rgba(57, 40, 26, 0.16)',
     }),
   },
   playTimeText: {
     fontFamily: 'Nunito-Bold',
-    color: 'white',
+    color: Colors.text,
     textAlign: 'center',
   },
 });

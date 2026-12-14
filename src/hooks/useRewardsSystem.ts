@@ -1,8 +1,20 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  addLearningPoints,
+  POINTS_TO_COINS_RATE as POINT_TO_COIN_RATE,
+  POINTS_TO_WLC_RATE as POINT_TO_WLC_RATE,
+} from './Learningstore';
 
 const REWARDS_STORAGE_KEY = '@wallnance_rewards_system';
-const DAILY_BONUS_KEY = '@wallnance_daily_bonus';
+const STREAK_KEY = '@wallnance_streak';
+
+let dailyBonusInFlight: Promise<{
+  claimed: boolean;
+  points: number;
+  streak: number;
+  isNewRecord: boolean;
+}> | null = null;
 
 export interface RewardTransaction {
   id: string;
@@ -45,9 +57,15 @@ export interface PlayerRewards {
   };
 }
 
-const POINT_TO_COIN_RATE = 15; // 1 point = 15 coins (increased value)
-const POINT_TO_WLC_RATE = 75; // 75 points = 1 WLC (better conversion)
 const WLC_TO_TRADING_POWER_RATE = 10; // 1 WLC = 10 Trading Power
+
+const getPremiumFeaturesForWlc = (wlc: number): PlayerRewards['premiumFeatures'] => ({
+  advancedCharts: wlc >= 5,
+  prioritySupport: wlc >= 100,
+  exclusiveContent: wlc >= 10,
+  tradingSignals: wlc >= 50,
+  portfolioAnalytics: wlc >= 25,
+});
 
 export function useRewardsSystem() {
   const [rewards, setRewards] = useState<PlayerRewards>({
@@ -78,53 +96,74 @@ export function useRewardsSystem() {
       totalStudyTime: 0,
     },
   });
+  const rewardsRef = useRef(rewards);
+  const isLoadedRef = useRef(false);
+  const loadPromiseRef = useRef<Promise<PlayerRewards> | null>(null);
 
   useEffect(() => {
-    loadRewards();
+    loadRewards().catch((error) => {
+      console.error('Error loading rewards:', error);
+    });
   }, []);
 
-  const loadRewards = async () => {
-    try {
+  const loadRewards = async (force = false) => {
+    if (!force && isLoadedRef.current) return rewardsRef.current;
+    if (!force && loadPromiseRef.current) return loadPromiseRef.current;
+
+    const pendingLoad = (async () => {
       const stored = await AsyncStorage.getItem(REWARDS_STORAGE_KEY);
-      if (stored) {
-        const data = JSON.parse(stored);
-        setRewards({
-          ...data,
-          transactions: data.transactions.map((t: any) => ({
-            ...t,
-            timestamp: new Date(t.timestamp),
-          })),
-          // Ensure new properties exist
-          premiumFeatures: data.premiumFeatures || {
-            advancedCharts: false,
-            prioritySupport: false,
-            exclusiveContent: false,
-            tradingSignals: false,
-            portfolioAnalytics: false,
-          },
-          learningMilestones: data.learningMilestones || {
-            lessonsCompleted: 0,
-            perfectQuizzes: 0,
-            streakRecord: 0,
-            totalStudyTime: 0,
-          },
-          unclaimedRewards: {
-            ...data.unclaimedRewards,
-            tradingPower: data.unclaimedRewards?.tradingPower || 0,
-          },
-        });
+      if (!stored) {
+        isLoadedRef.current = true;
+        return rewardsRef.current;
       }
-    } catch (error) {
-      console.error('Error loading rewards:', error);
+
+      const data = JSON.parse(stored);
+      const loadedRewards: PlayerRewards = {
+        ...rewardsRef.current,
+        ...data,
+        transactions: Array.isArray(data.transactions)
+          ? data.transactions.map((transaction: RewardTransaction) => ({
+              ...transaction,
+              timestamp: new Date(transaction.timestamp),
+            }))
+          : [],
+        premiumFeatures: {
+          ...rewardsRef.current.premiumFeatures,
+          ...data.premiumFeatures,
+        },
+        learningMilestones: {
+          ...rewardsRef.current.learningMilestones,
+          ...data.learningMilestones,
+        },
+        unclaimedRewards: {
+          ...rewardsRef.current.unclaimedRewards,
+          ...data.unclaimedRewards,
+        },
+      };
+
+      rewardsRef.current = loadedRewards;
+      isLoadedRef.current = true;
+      setRewards(loadedRewards);
+      return loadedRewards;
+    })();
+
+    if (!force) loadPromiseRef.current = pendingLoad;
+    try {
+      return await pendingLoad;
+    } finally {
+      if (loadPromiseRef.current === pendingLoad) loadPromiseRef.current = null;
     }
   };
 
   const saveRewards = async (newRewards: PlayerRewards) => {
     try {
       await AsyncStorage.setItem(REWARDS_STORAGE_KEY, JSON.stringify(newRewards));
+      rewardsRef.current = newRewards;
+      isLoadedRef.current = true;
       setRewards(newRewards);
     } catch (error) {
       console.error('Error saving rewards:', error);
+      throw error;
     }
   };
 
@@ -134,8 +173,10 @@ export function useRewardsSystem() {
     description: string,
     source: string,
     bonusMultiplier: number = 1,
-    bonusType?: RewardTransaction['bonusType']
+    bonusType?: RewardTransaction['bonusType'],
+    claimPoints: boolean = true
   ) => {
+    const currentRewards = isLoadedRef.current ? rewardsRef.current : await loadRewards();
     const finalPoints = Math.floor(points * bonusMultiplier);
     const bonusCoins = Math.floor(finalPoints * POINT_TO_COIN_RATE);
     const bonusWLC = Math.floor(finalPoints / POINT_TO_WLC_RATE);
@@ -154,7 +195,7 @@ export function useRewardsSystem() {
     };
 
     // Update learning milestones
-    const updatedMilestones = { ...rewards.learningMilestones };
+    const updatedMilestones = { ...currentRewards.learningMilestones };
     if (type === 'lesson_complete') {
       updatedMilestones.lessonsCompleted += 1;
       updatedMilestones.totalStudyTime += Math.floor(points / 10); // Estimate study time
@@ -164,28 +205,34 @@ export function useRewardsSystem() {
     }
 
     const newRewards = {
-      ...rewards,
-      totalPoints: rewards.totalPoints + finalPoints,
-      lifetimeEarnings: rewards.lifetimeEarnings + finalPoints,
+      ...currentRewards,
+      totalPoints: currentRewards.totalPoints + finalPoints,
+      lifetimeEarnings: currentRewards.lifetimeEarnings + finalPoints,
       learningMilestones: updatedMilestones,
       unclaimedRewards: {
-        points: rewards.unclaimedRewards.points + finalPoints,
-        coins: rewards.unclaimedRewards.coins + bonusCoins,
-        wlc: rewards.unclaimedRewards.wlc + bonusWLC,
-        tradingPower: rewards.unclaimedRewards.tradingPower + tradingPower,
+        points: currentRewards.unclaimedRewards.points + (claimPoints ? finalPoints : 0),
+        coins: currentRewards.unclaimedRewards.coins + bonusCoins,
+        wlc: currentRewards.unclaimedRewards.wlc + bonusWLC,
+        tradingPower: currentRewards.unclaimedRewards.tradingPower + tradingPower,
       },
-      transactions: [transaction, ...rewards.transactions].slice(0, 100), // Keep last 100 transactions
+      transactions: [transaction, ...currentRewards.transactions].slice(0, 100),
     };
 
     await saveRewards(newRewards);
     return transaction;
   };
 
-  const claimRewards = async () => {
-    if (rewards.unclaimedRewards.points === 0 && 
-        rewards.unclaimedRewards.coins === 0 && 
-        rewards.unclaimedRewards.wlc === 0 &&
-        rewards.unclaimedRewards.tradingPower === 0) {
+  const claimRewards = async (
+    creditCurrencies?: (claim: PlayerRewards['unclaimedRewards']) => Promise<void>,
+    currentWlcBalance?: number
+  ) => {
+    const currentRewards = isLoadedRef.current ? rewardsRef.current : await loadRewards();
+    if (
+      currentRewards.unclaimedRewards.points === 0 &&
+      currentRewards.unclaimedRewards.coins === 0 &&
+      currentRewards.unclaimedRewards.wlc === 0 &&
+      currentRewards.unclaimedRewards.tradingPower === 0
+    ) {
       return {
         points: 0,
         coins: 0,
@@ -196,31 +243,14 @@ export function useRewardsSystem() {
       };
     }
 
-    const claimedRewards = { ...rewards.unclaimedRewards };
-    
-    // Check for premium feature unlocks
-    const updatedPremiumFeatures = { ...rewards.premiumFeatures };
-    const newTotalWLC = rewards.totalWLC + rewards.unclaimedRewards.wlc;
-    
-    // Unlock premium features based on WLC holdings
-    if (newTotalWLC >= 5 && !updatedPremiumFeatures.advancedCharts) {
-      updatedPremiumFeatures.advancedCharts = true;
-    }
-    if (newTotalWLC >= 10 && !updatedPremiumFeatures.exclusiveContent) {
-      updatedPremiumFeatures.exclusiveContent = true;
-    }
-    if (newTotalWLC >= 25 && !updatedPremiumFeatures.portfolioAnalytics) {
-      updatedPremiumFeatures.portfolioAnalytics = true;
-    }
-    if (newTotalWLC >= 50 && !updatedPremiumFeatures.tradingSignals) {
-      updatedPremiumFeatures.tradingSignals = true;
-    }
-    if (newTotalWLC >= 100 && !updatedPremiumFeatures.prioritySupport) {
-      updatedPremiumFeatures.prioritySupport = true;
-    }
+    const claimedRewards = { ...currentRewards.unclaimedRewards };
+    const walletWlc = currentWlcBalance ?? currentRewards.totalWLC;
+    const oldPremiumFeatures = getPremiumFeaturesForWlc(walletWlc);
+    const newTotalWLC = walletWlc + claimedRewards.wlc;
+    const updatedPremiumFeatures = getPremiumFeaturesForWlc(newTotalWLC);
     
     const newRewards = {
-      ...rewards,
+      ...currentRewards,
       totalWLC: newTotalWLC,
       premiumFeatures: updatedPremiumFeatures,
       unclaimedRewards: {
@@ -231,10 +261,26 @@ export function useRewardsSystem() {
       },
     };
 
-    await saveRewards(newRewards);
+    if (claimedRewards.points > 0) {
+      await addLearningPoints(claimedRewards.points);
+    }
+
+    try {
+      await creditCurrencies?.(claimedRewards);
+      await saveRewards(newRewards);
+    } catch (error) {
+      if (claimedRewards.points > 0) {
+        try {
+          await addLearningPoints(-claimedRewards.points);
+        } catch (rollbackError) {
+          console.error('Failed to restore points after reward claim error:', rollbackError);
+        }
+      }
+      throw error;
+    }
     return {
       ...claimedRewards,
-      newFeatures: getNewlyUnlockedFeatures(rewards.premiumFeatures, updatedPremiumFeatures),
+      newFeatures: getNewlyUnlockedFeatures(oldPremiumFeatures, updatedPremiumFeatures),
       claimedCoins: claimedRewards.coins, // Return the coins amount for the component to handle
     };
   };
@@ -250,55 +296,81 @@ export function useRewardsSystem() {
   };
 
   const checkDailyBonus = async () => {
-    const today = new Date().toDateString();
-    const lastClaim = rewards.lastClaimDate;
-    
-    if (lastClaim !== today) {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      
-      let newStreak = 1;
-      if (lastClaim === yesterday.toDateString()) {
-        newStreak = rewards.currentStreak + 1;
+    if (dailyBonusInFlight) return dailyBonusInFlight;
+
+    dailyBonusInFlight = (async () => {
+      const currentRewards = await loadRewards();
+      const today = new Date().toDateString();
+      if (currentRewards.lastClaimDate === today) {
+        return {
+          claimed: false,
+          points: 0,
+          streak: currentRewards.currentStreak,
+          isNewRecord: false,
+        };
       }
 
-      // Progressive daily bonus with better rewards
-      const baseBonusPoints = 75; // Increased base
-      const streakBonus = Math.min(newStreak * 25, 500); // Up to 500 bonus points
-      const totalBonusPoints = baseBonusPoints + streakBonus;
-      
-      await addReward(
-        'daily_bonus',
-        totalBonusPoints,
-        `Daily login bonus - Day ${newStreak} streak`,
-        'Daily System',
-        1,
-        'daily_double'
-      );
-
-      const updatedMilestones = {
-        ...rewards.learningMilestones,
-        streakRecord: Math.max(rewards.learningMilestones.streakRecord, newStreak),
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const newStreak = currentRewards.lastClaimDate === yesterday.toDateString()
+        ? currentRewards.currentStreak + 1
+        : 1;
+      const points = 75 + Math.min(newStreak * 25, 500);
+      const coins = points * POINT_TO_COIN_RATE;
+      const wlc = Math.floor(points / POINT_TO_WLC_RATE);
+      const tradingPower = wlc * WLC_TO_TRADING_POWER_RATE;
+      const transaction: RewardTransaction = {
+        id: `${Date.now()}-daily-${today}`,
+        type: 'daily_bonus',
+        amount: points,
+        currency: 'points',
+        description: `Daily login bonus - Day ${newStreak} streak`,
+        timestamp: new Date(),
+        source: 'Daily System',
+        multiplier: 1,
+        bonusType: 'daily_double',
       };
-
-      const newRewards = {
-        ...rewards,
+      const newRewards: PlayerRewards = {
+        ...currentRewards,
+        totalPoints: currentRewards.totalPoints + points,
+        lifetimeEarnings: currentRewards.lifetimeEarnings + points,
         currentStreak: newStreak,
-        maxStreak: Math.max(rewards.maxStreak, newStreak),
+        maxStreak: Math.max(currentRewards.maxStreak, newStreak),
         lastClaimDate: today,
-        learningMilestones: updatedMilestones,
+        learningMilestones: {
+          ...currentRewards.learningMilestones,
+          streakRecord: Math.max(currentRewards.learningMilestones.streakRecord, newStreak),
+        },
+        unclaimedRewards: {
+          points: currentRewards.unclaimedRewards.points + points,
+          coins: currentRewards.unclaimedRewards.coins + coins,
+          wlc: currentRewards.unclaimedRewards.wlc + wlc,
+          tradingPower: currentRewards.unclaimedRewards.tradingPower + tradingPower,
+        },
+        transactions: [transaction, ...currentRewards.transactions].slice(0, 100),
       };
 
-      await saveRewards(newRewards);
-      return { 
-        claimed: true, 
-        points: totalBonusPoints, 
+      await AsyncStorage.multiSet([
+        [REWARDS_STORAGE_KEY, JSON.stringify(newRewards)],
+        [STREAK_KEY, newStreak.toString()],
+      ]);
+      rewardsRef.current = newRewards;
+      isLoadedRef.current = true;
+      setRewards(newRewards);
+
+      return {
+        claimed: true,
+        points,
         streak: newStreak,
-        isNewRecord: newStreak > rewards.maxStreak,
+        isNewRecord: newStreak > currentRewards.maxStreak,
       };
-    }
+    })();
 
-    return { claimed: false, points: 0, streak: rewards.currentStreak, isNewRecord: false };
+    try {
+      return await dailyBonusInFlight;
+    } finally {
+      dailyBonusInFlight = null;
+    }
   };
 
   const getRewardMultiplier = () => {
@@ -328,8 +400,11 @@ export function useRewardsSystem() {
       .reduce((sum, t) => sum + t.amount, 0);
   };
 
-  const canAccessPremiumFeature = (feature: keyof PlayerRewards['premiumFeatures']) => {
-    return rewards.premiumFeatures[feature];
+  const canAccessPremiumFeature = (
+    feature: keyof PlayerRewards['premiumFeatures'],
+    wlcBalance = rewards.totalWLC
+  ) => {
+    return getPremiumFeaturesForWlc(wlcBalance)[feature];
   };
 
   const getFeatureUnlockRequirement = (feature: keyof PlayerRewards['premiumFeatures']) => {
@@ -343,13 +418,13 @@ export function useRewardsSystem() {
     return requirements[feature];
   };
 
-  const getTradingPowerValue = () => {
+  const getTradingPowerValue = (wlcBalance = rewards.totalWLC) => {
     // Trading power can be used for:
     // - Reduced trading fees
     // - Access to premium market data
     // - Early access to new features
     // - Exclusive trading competitions
-    return rewards.unclaimedRewards.tradingPower + (rewards.totalWLC * WLC_TO_TRADING_POWER_RATE);
+    return rewards.unclaimedRewards.tradingPower + (wlcBalance * WLC_TO_TRADING_POWER_RATE);
   };
 
   const spendTradingPower = async (amount: number, description: string) => {
@@ -401,6 +476,7 @@ export function useRewardsSystem() {
     rewards,
     addReward,
     claimRewards,
+    refreshRewards: () => loadRewards(true),
     checkDailyBonus,
     getRewardMultiplier,
     getPlayerLevel,

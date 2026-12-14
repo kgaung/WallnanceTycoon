@@ -1,4 +1,5 @@
-import { Key, useEffect, useState } from 'react';
+import { Key, useEffect } from 'react';
+import { create } from 'zustand';
 
 interface Share {
   total_volume?: number;
@@ -130,161 +131,151 @@ const fictionalShares: Share[] = [
     category: '',
     direction: 'up'
   },
+  {
+    id: '11', name: 'CozyByte', emoji: '🧸', price: 142, change: 0,
+    ticker: 'CZBY',
+    priceChangePercentage24h: 0,
+    current_price: 142,
+    category: 'Technology',
+    direction: 'same'
+  },
+  {
+    id: '12', name: 'Acorn Foods', emoji: '🌰', price: 58, change: 0,
+    ticker: 'ACRN',
+    priceChangePercentage24h: 0,
+    current_price: 58,
+    category: 'Consumer',
+    direction: 'same'
+  },
+  {
+    id: '13', name: 'Hearth Energy', emoji: '🔥', price: 91, change: 0,
+    ticker: 'HRTH',
+    priceChangePercentage24h: 0,
+    current_price: 91,
+    category: 'Energy',
+    direction: 'same'
+  },
+  {
+    id: '14', name: 'Moss & Oak', emoji: '🌳', price: 74, change: 0,
+    ticker: 'MOAK',
+    priceChangePercentage24h: 0,
+    current_price: 74,
+    category: 'Green',
+    direction: 'same'
+  },
+  {
+    id: '15', name: 'Puddle Games', emoji: '🫧', price: 116, change: 0,
+    ticker: 'PDLG',
+    priceChangePercentage24h: 0,
+    current_price: 116,
+    category: 'Gaming',
+    direction: 'same'
+  },
+  {
+    id: '16', name: 'Moonlit Media', emoji: '🌙', price: 203, change: 0,
+    ticker: 'MLIT',
+    priceChangePercentage24h: 0,
+    current_price: 203,
+    category: 'Media',
+    direction: 'same'
+  },
+  {
+    id: '17', name: 'Honeycomb Bank', emoji: '🐝', price: 127, change: 0,
+    ticker: 'HNYB',
+    priceChangePercentage24h: 0,
+    current_price: 127,
+    category: 'Finance',
+    direction: 'same'
+  },
+  {
+    id: '18', name: 'Cloudberry Health', emoji: '🫐', price: 168, change: 0,
+    ticker: 'CBRY',
+    priceChangePercentage24h: 0,
+    current_price: 168,
+    category: 'Healthcare',
+    direction: 'same'
+  },
+  {
+    id: '19', name: 'TinkerWorks', emoji: '🛠️', price: 82, change: 0,
+    ticker: 'TNKR',
+    priceChangePercentage24h: 0,
+    current_price: 82,
+    category: 'Industry',
+    direction: 'same'
+  },
+  {
+    id: '20', name: 'Lantern Logistics', emoji: '🏮', price: 109, change: 0,
+    ticker: 'LANT',
+    priceChangePercentage24h: 0,
+    current_price: 109,
+    category: 'Transport',
+    direction: 'same'
+  },
 ];
 
-export function useCompanyShares(): Share[] {
-  const [shares, setShares] = useState<Share[]>([]);
+const initialShares: Share[] = fictionalShares.map((share) => ({
+  ...share,
+  current_price: share.price,
+  direction: 'same',
+  total_volume: share.total_volume || 100000,
+  volume24h: share.volume24h || share.total_volume || 100000,
+  high24h: share.price,
+  low24h: share.price,
+}));
 
-  useEffect(() => {
-    // Simulate slight market fluctuation every 10 seconds
-    const interval = setInterval(() => {
-      const updatedShares = fictionalShares.map(share => {
-        const fluctuation = (Math.random() - 0.5) * 5; // +/- up to 2.5%
-        const newPrice = +(share.price + fluctuation).toFixed(2);
-        const newChange = +((fluctuation / share.price) * 100).toFixed(2);
+interface CompanyShareState {
+  shares: Share[];
+  setShares: (shares: Share[]) => void;
+}
+
+const useCompanyShareStore = create<CompanyShareState>((set) => ({
+  shares: initialShares,
+  setShares: (shares) => set({ shares }),
+}));
+
+let stockFeedUsers = 0;
+let stockInterval: ReturnType<typeof setInterval> | null = null;
+
+function startStockFeed(): () => void {
+  stockFeedUsers += 1;
+
+  if (stockFeedUsers === 1) {
+    stockInterval = setInterval(() => {
+      const currentShares = useCompanyShareStore.getState().shares;
+      const updatedShares = currentShares.map((share) => {
+        const change = Number(((Math.random() - 0.5) * 1.8).toFixed(2));
+        const price = Math.max(0.01, Number((share.price * (1 + change / 100)).toFixed(2)));
+        const direction: Share['direction'] =
+          price > share.price ? 'up' : price < share.price ? 'down' : 'same';
+        const actualChange = Number((((price / share.price) - 1) * 100).toFixed(2));
+
         return {
           ...share,
-          price: newPrice,
-          change: newChange,
+          price,
+          current_price: price,
+          change: actualChange,
+          direction,
+          high24h: Math.max(share.high24h ?? price, price),
+          low24h: Math.min(share.low24h ?? price, price),
+          priceChangePercentage24h: actualChange,
         };
       });
-      setShares(updatedShares);
+
+      useCompanyShareStore.getState().setShares(updatedShares);
     }, 10000);
+  }
 
-    // Initial load
-    setShares(fictionalShares);
+  return () => {
+    stockFeedUsers = Math.max(0, stockFeedUsers - 1);
+    if (stockFeedUsers === 0 && stockInterval) {
+      clearInterval(stockInterval);
+      stockInterval = null;
+    }
+  };
+}
 
-    return () => clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    const realSymbolMap: Record<string, string> = {
-      Pokie: 'MSFT',
-      Nykee: 'NKE',
-      iPomme: 'AAPL',
-      FaceLook: 'META',
-      Amazoom: 'AMZN',
-      Snapture: 'SNAP',
-      Netflux: 'NFLX',
-      Googol: 'GOOGL',
-      MuskX: 'TSLA',
-      Borebucks: 'SBUX',
-    };
-
-    const fetchRealData = async () => {
-      try {
-        // Check if we have a valid API key (not the placeholder)
-        const apiKey = 'API_KEY565X10UZ8IFEROWT0YJZ5Q7NHE652NIM';
-        if (apiKey === 'API_KEY565X10UZ8IFEROWT0YJZ5Q7NHE652NIM') {
-          console.warn('Using placeholder API key. Real stock data will not be available. Please obtain a valid API key from financialmodelingprep.com');
-          // Continue with simulated data instead of making API call
-          const updatedShares = fictionalShares.map(share => {
-            const fluctuation = (Math.random() - 0.5) * 5;
-            const newPrice = +(share.price + fluctuation).toFixed(2);
-            const newChange = +((fluctuation / share.price) * 100).toFixed(2);
-            const newDirection: "up" | "down" | "same" = newChange > 0 ? "up" : newChange < 0 ? "down" : "same";
-            
-            return {
-              ...share,
-              price: newPrice,
-              current_price: newPrice,
-              change: newChange,
-              direction: newDirection,
-              total_volume: 100000,
-              volume24h: 100000,
-              high24h: newPrice + 5,
-              low24h: newPrice - 5,
-              priceChangePercentage24h: newChange,
-            };
-          });
-          setShares(updatedShares);
-          return;
-        }
-
-        const symbols = Object.values(realSymbolMap).join(',');
-        const res = await fetch(
-          `https://financialmodelingprep.com/api/v3/quote/${symbols}?apikey=${apiKey}`
-        );
-        
-        if (!res.ok) {
-          if (res.status === 401) {
-            console.warn('API key is invalid or expired. Using simulated data instead.');
-          } else {
-            console.warn(`API request failed with status ${res.status}. Using simulated data instead.`);
-          }
-          throw new Error(`HTTP error! status: ${res.status}`);
-        }
-        
-        const data = await res.json();
-
-        // Check if data is an array and not an error object
-        if (!Array.isArray(data)) {
-          console.warn('API returned non-array data, using simulated data instead');
-          throw new Error('Invalid API response format');
-        }
-
-        const symbolData: Record<string, any> = {};
-        for (const item of data) {
-          if (item && item.symbol) {
-            symbolData[item.symbol] = item;
-          }
-        }
-
-        const updated = fictionalShares.map(share => {
-          const realSymbol = realSymbolMap[share.name];
-          const real = symbolData[realSymbol];
-
-          if (!real) return share;
-
-          const newPrice = +(real.price ?? share.price);
-          const newChange = +(real.changesPercentage ?? 0).toFixed(2);
-          const newDirection: "up" | "down" | "same" = newChange > 0 ? "up" : newChange < 0 ? "down" : "same";
-
-          return {
-            ...share,
-            price: newPrice,
-            current_price: newPrice,
-            change: newChange,
-            direction: newDirection,
-            total_volume: real.volume ?? 100000,
-            volume24h: real.volume ?? 100000,
-            high24h: real.dayHigh ?? newPrice + 5,
-            low24h: real.dayLow ?? newPrice - 5,
-            priceChangePercentage24h: newChange,
-          };
-        });
-
-        setShares(updated as Share[]);
-      } catch (error) {
-        console.warn('Failed to fetch real stock data, using simulated data instead:', error);
-        // Continue using fictional data with simulated fluctuations
-        const updatedShares = fictionalShares.map(share => {
-          const fluctuation = (Math.random() - 0.5) * 5;
-          const newPrice = +(share.price + fluctuation).toFixed(2);
-          const newChange = +((fluctuation / share.price) * 100).toFixed(2);
-          const newDirection: "up" | "down" | "same" = newChange > 0 ? "up" : newChange < 0 ? "down" : "same";
-          
-          return {
-            ...share,
-            price: newPrice,
-            current_price: newPrice,
-            change: newChange,
-            direction: newDirection,
-            total_volume: 100000,
-            volume24h: 100000,
-            high24h: newPrice + 5,
-            low24h: newPrice - 5,
-            priceChangePercentage24h: newChange,
-          };
-        });
-        setShares(updatedShares);
-      }
-    };
-
-    fetchRealData();
-    const interval = setInterval(fetchRealData, 60000);
-    return () => clearInterval(interval);
-  }, []);
-
+export function useCompanyShares(): Share[] {
+  const shares = useCompanyShareStore((state) => state.shares);
+  useEffect(() => startStockFeed(), []);
   return shares;
 }

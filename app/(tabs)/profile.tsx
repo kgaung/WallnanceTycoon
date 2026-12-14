@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import React, { useState } from 'react';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Pressable, Modal, TextInput, useWindowDimensions } from 'react-native';
 import Text from '@/src/components/LocalizedText';
-import { User, Trophy, TrendingUp, BookOpen, Calendar, Award, Star, Target } from 'lucide-react-native';
+import { User, Trophy, TrendingUp, BookOpen, Calendar, Award, Target, Pencil, X } from 'lucide-react-native';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
@@ -9,7 +9,6 @@ import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useAchievements } from '@/src/hooks/useAchievements';
 import { useLearningSystem } from '@/src/hooks/useLearningSystem';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function ProfileScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
@@ -17,42 +16,15 @@ export default function ProfileScreen() {
   const isSmallScreen = width < 400;
   const isTablet = width >= 768;
   
-  const { balance, portfolio } = usePlayerFinances();
-  const { achievements, unlockedCount, totalPoints, getProgressPercentage } = useAchievements();
-  const { totalLessonsCompleted, streakDays, getCompletedQuests } = useLearningSystem();
-  const { companyName } = useCompanyName();
+  const { balance, portfolio, playerStats, getEquityValue } = usePlayerFinances();
+  const { achievements, unlockedCount, getProgressPercentage } = useAchievements();
+  const { totalLessonsCompleted, streakDays, totalPoints, getCompletedQuests } = useLearningSystem();
+  const { companyName, setCompanyName, error: companyNameError } = useCompanyName();
   
-  const [playerStats, setPlayerStats] = useState({
-    joinDate: new Date(),
-    totalTrades: 0,
-    profitableTrades: 0,
-    totalProfit: 0,
-    biggestWin: 0,
-    biggestLoss: 0,
-    level: 1,
-    experience: 0,
-  });
-
   const [selectedTab, setSelectedTab] = useState<'overview' | 'achievements' | 'stats' | 'badges'>('overview');
-
-  useEffect(() => {
-    loadPlayerStats();
-  }, []);
-
-  const loadPlayerStats = async () => {
-    try {
-      const stored = await AsyncStorage.getItem('@wallnance_player_stats');
-      if (stored) {
-        const stats = JSON.parse(stored);
-        setPlayerStats({
-          ...stats,
-          joinDate: new Date(stats.joinDate),
-        });
-      }
-    } catch (error) {
-      console.error('Error loading player stats:', error);
-    }
-  };
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
+  const [profileNameInput, setProfileNameInput] = useState('');
+  const [profileEditError, setProfileEditError] = useState('');
 
   const calculateLevel = () => {
     const baseXP = 1000;
@@ -64,9 +36,7 @@ export default function ProfileScreen() {
 
   const { level, currentLevelXP, nextLevelXP } = calculateLevel();
 
-  const portfolioValue = Object.entries(portfolio).reduce((total, [name, entry]) => {
-    return total + (entry.quantity * entry.avgPrice);
-  }, 0);
+  const portfolioValue = getEquityValue();
 
   const totalAssets = Object.keys(portfolio).length;
 
@@ -88,6 +58,28 @@ export default function ProfileScreen() {
     </View>
   );
 
+  const openProfileEditor = () => {
+    setProfileNameInput(companyName ?? '');
+    setProfileEditError('');
+    setIsEditingProfile(true);
+  };
+
+  const saveProfileName = async () => {
+    const trimmedName = profileNameInput.trim();
+    if (trimmedName.length < 3) {
+      setProfileEditError('Please enter at least 3 characters.');
+      return;
+    }
+
+    const saved = await setCompanyName(trimmedName);
+    if (saved) {
+      setProfileEditError('');
+      setIsEditingProfile(false);
+    } else {
+      setProfileEditError('Could not save your profile name. Please try again.');
+    }
+  };
+
   return (
     <View style={styles.container}>
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.contentContainer}>
@@ -103,6 +95,7 @@ export default function ProfileScreen() {
             <Text style={[styles.level, isSmallScreen && styles.levelSmall]}>
               Level {level} • {totalPoints} Points
             </Text>
+            <Text style={styles.cashBalance}>Cash · ${balance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
             <View style={[styles.xpBar, isSmallScreen && styles.xpBarSmall]}>
               <View 
                 style={[
@@ -115,6 +108,15 @@ export default function ProfileScreen() {
               {currentLevelXP}/{nextLevelXP} XP to next level
             </Text>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile name"
+            onPress={openProfileEditor}
+            style={styles.editProfileButton}
+          >
+            <Pencil size={15} color={Colors.primary[700]} />
+            <Text style={styles.editProfileButtonText}>Edit</Text>
+          </Pressable>
         </View>
 
         {/* Tab Navigation */}
@@ -185,15 +187,21 @@ export default function ProfileScreen() {
                 📈 Recent Activity
               </Text>
               <View style={[styles.activityCard, isSmallScreen && styles.activityCardSmall]}>
-                <Text style={[styles.activityText, isSmallScreen && styles.activityTextSmall]}>
-                  • Completed "Crypto Basics" lesson
-                </Text>
-                <Text style={[styles.activityText, isSmallScreen && styles.activityTextSmall]}>
-                  • Earned "First Trade" achievement
-                </Text>
-                <Text style={[styles.activityText, isSmallScreen && styles.activityTextSmall]}>
-                  • Portfolio value increased by 12%
-                </Text>
+                {playerStats.transactions.slice(0, 4).map((transaction) => (
+                  <View key={transaction.id} style={styles.activityRow}>
+                    <Text style={[styles.activityText, isSmallScreen && styles.activityTextSmall]}>
+                      {transaction.type === 'buy' ? 'Bought' : 'Sold'} {transaction.coinName}
+                    </Text>
+                    <Text style={styles.activityMeta}>
+                      ${transaction.totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })} · {new Date(transaction.timestamp).toLocaleDateString()}
+                    </Text>
+                  </View>
+                ))}
+                {playerStats.transactions.length === 0 && (
+                  <Text style={[styles.activityText, isSmallScreen && styles.activityTextSmall]}>
+                    Your trade activity will appear here.
+                  </Text>
+                )}
               </View>
             </View>
           </View>
@@ -359,6 +367,55 @@ export default function ProfileScreen() {
           </View>
         )}
       </ScrollView>
+
+      <Modal
+        visible={isEditingProfile}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsEditingProfile(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.editModal}>
+            <View style={styles.modalHeader}>
+              <View>
+                <Text style={styles.modalEyebrow}>PLAYER PROFILE</Text>
+                <Text style={styles.modalTitle}>Edit your name</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close profile editor"
+                onPress={() => setIsEditingProfile(false)}
+                style={styles.closeButton}
+              >
+                <X size={18} color={Colors.neutral[600]} />
+              </Pressable>
+            </View>
+            <Text style={styles.inputLabel}>Display name</Text>
+            <TextInput
+              value={profileNameInput}
+              onChangeText={setProfileNameInput}
+              placeholder="Enter your trader name"
+              placeholderTextColor={Colors.neutral[400]}
+              maxLength={24}
+              autoFocus
+              style={styles.profileNameInput}
+              accessibilityLabel="Display name"
+            />
+            <Text style={styles.inputHint}>Your name appears across your game profile.</Text>
+            {(profileEditError || companyNameError) ? (
+              <Text style={styles.profileError}>{profileEditError || companyNameError}</Text>
+            ) : null}
+            <View style={styles.modalActions}>
+              <Pressable accessibilityRole="button" onPress={() => setIsEditingProfile(false)} style={styles.cancelButton}>
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={saveProfileName} style={styles.saveProfileButton}>
+                <Text style={styles.saveProfileButtonText}>Save changes</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -382,6 +439,9 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     borderRadius: Layout.borderRadius.lg,
     padding: Layout.spacing.lg,
     marginBottom: Layout.spacing.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: Layout.spacing.sm,
     ...Layout.shadows.medium,
   },
   profileHeaderSmall: {
@@ -424,6 +484,12 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   levelSmall: {
     fontSize: 14,
     marginBottom: 6,
+  },
+  cashBalance: {
+    fontFamily: 'Nunito-SemiBold',
+    fontSize: 11,
+    color: Colors.success[600],
+    marginBottom: 8,
   },
   xpBar: {
     height: 8,
@@ -557,7 +623,17 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     fontFamily: 'Nunito-Regular',
     fontSize: 14,
     color: Colors.neutral[700],
-    marginBottom: 4,
+  },
+  activityRow: {
+    paddingVertical: Layout.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    gap: 2,
+  },
+  activityMeta: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 11,
+    color: Colors.neutral[500],
   },
   activityTextSmall: {
     fontSize: 12,
@@ -748,5 +824,125 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   noBadgesTextSmall: {
     fontSize: 12,
+  },
+  editProfileButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.primary[50],
+    borderWidth: 1,
+    borderColor: Colors.primary[100],
+    borderRadius: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  editProfileButtonText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 12,
+    color: Colors.primary[700],
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Layout.spacing.lg,
+    backgroundColor: 'rgba(20, 17, 30, 0.52)',
+  },
+  editModal: {
+    width: '100%',
+    maxWidth: 440,
+    backgroundColor: Colors.card,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Layout.spacing.lg,
+    ...Layout.shadows.large,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Layout.spacing.lg,
+  },
+  modalEyebrow: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: Colors.primary[600],
+    marginBottom: 4,
+  },
+  modalTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 20,
+    color: Colors.text,
+  },
+  closeButton: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.background,
+    borderRadius: 17,
+  },
+  inputLabel: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 12,
+    color: Colors.neutral[700],
+    marginBottom: 7,
+  },
+  profileNameInput: {
+    fontFamily: 'Nunito-SemiBold',
+    fontSize: 15,
+    color: Colors.text,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 13,
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+  },
+  inputHint: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 11,
+    color: Colors.neutral[500],
+    marginTop: 6,
+  },
+  profileError: {
+    fontFamily: 'Nunito-SemiBold',
+    fontSize: 12,
+    color: Colors.error[600],
+    marginTop: Layout.spacing.sm,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: Layout.spacing.sm,
+    marginTop: Layout.spacing.lg,
+  },
+  cancelButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    backgroundColor: Colors.background,
+    borderRadius: 13,
+  },
+  cancelButtonText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 12,
+    color: Colors.neutral[700],
+  },
+  saveProfileButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.primary[600],
+    borderRadius: 13,
+  },
+  saveProfileButtonText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 12,
+    color: '#fff',
   },
 });

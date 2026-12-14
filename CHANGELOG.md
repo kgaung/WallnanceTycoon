@@ -1,4 +1,31 @@
 📦 Wallnance Tycoon – Changelog
+[Unreleased]
+
+[v1.9.0] - 2026-12-14
+🧺 Added direct selling from Assets with a quantity editor, sell-all shortcut, proceeds estimate, input validation, and visible trade errors. Players can now sell partial or full holdings without searching for them in Market.
+
+🌿 Cozy Tycoon World Refresh
+
+Redesigned the startup experience with a cozy town welcome, gentle floating animation, saved-player selection, and a clear way to begin a new town. Added a new original 32-second garden-inspired instrumental that follows the music setting and loops during play.
+
+Added 10 fictional crypto assets and 10 new fictional company stocks. Stock prices now move continuously in one shared local simulation, updating portfolio valuation across screens without relying on an inactive third-party API key.
+
+Added a live market-garden overview and subtle live-price pulse, plus gentle floating accents on the Home and startup screens.
+
+🎓 Learn & Earn Reward Reliability
+
+Persist learning points across launches and award lesson, quest, daily challenge, trading challenge, and achievement points to the same balance without allowing completed lessons to be rewarded again.
+
+Corrected reward claiming and point-to-WLC exchange so currencies reach the player wallets, exchanges deduct points once, and leftover points are preserved. Premium access and WLC totals now reflect the wallet balance.
+
+Added a web-safe exchange confirmation, reliable event timing and reward boosts, plus auto-credited daily trade challenge rewards. Refreshed Learn & Earn and Events & Challenges with a theme-aware tycoon progression layout.
+
+📊 Redesigned the Assets overview with responsive portfolio analysis tabs for holdings distribution, cost-basis performance, and recorded trade history. Removed synthetic price/performance data and stale screen-level finance saves.
+
+👤 Refreshed the player profile with live portfolio and cash values, recent trade activity, and an editable, persisted display name.
+
+📰 Connected market headlines to shared, persistent simulated prices. News now targets tradable in-game assets, applies its percentage impact once, survives live-price refreshes, and shows whether the market reaction has been applied.
+
 [v1.8.0] - 2026-12-14
 🎉 Settings & Personalization
 

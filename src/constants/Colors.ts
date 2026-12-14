@@ -1,48 +1,46 @@
-/**
- * App color system with pastel palette for Wallnance Tycoon
- */
+/** Warm, low-saturation colors shared by the game's screens and UI components. */
 
 export const Colors = {
-  // Primary color - soft lavender
+  // Toasted terracotta
   primary: {
-    50: '#f5f3ff',
-    100: '#ede9fe',
-    200: '#ddd6fe',
-    300: '#c4b5fd',
-    400: '#a78bfa',
-    500: '#8b5cf6',
-    600: '#7c3aed',
-    700: '#6d28d9',
-    800: '#5b21b6',
-    900: '#4c1d95',
+    50: '#FBF3EC',
+    100: '#F3E2D3',
+    200: '#E8C8B0',
+    300: '#D9A88A',
+    400: '#C88765',
+    500: '#B36D4D',
+    600: '#98563B',
+    700: '#784330',
+    800: '#603629',
+    900: '#48281F',
   },
   
-  // Secondary color - baby blue
+  // Sage garden
   secondary: {
-    50: '#eff6ff',
-    100: '#dbeafe',
-    200: '#bfdbfe',
-    300: '#93c5fd',
-    400: '#60a5fa',
-    500: '#3b82f6',
-    600: '#2563eb',
-    700: '#1d4ed8',
-    800: '#1e40af',
-    900: '#1e3a8a',
+    50: '#F0F5ED',
+    100: '#E0EBDD',
+    200: '#C6D9C0',
+    300: '#A8C19F',
+    400: '#8BA982',
+    500: '#718F69',
+    600: '#587650',
+    700: '#435E3D',
+    800: '#354B32',
+    900: '#293B27',
   },
   
-  // Accent color - peach
+  // Buttercream and honey
   accent: {
-    50: '#fff7ed',
-    100: '#ffedd5',
-    200: '#fed7aa',
-    300: '#fdba74',
-    400: '#fb923c',
-    500: '#f97316',
-    600: '#ea580c',
-    700: '#c2410c',
-    800: '#9a3412',
-    900: '#7c2d12',
+    50: '#FFF9E8',
+    100: '#FFF0C4',
+    200: '#F9DF96',
+    300: '#EFC96B',
+    400: '#DDB04D',
+    500: '#C89738',
+    600: '#A9792D',
+    700: '#855D26',
+    800: '#684922',
+    900: '#50381D',
   },
   
   // Success color - soft green
@@ -103,16 +101,17 @@ export const Colors = {
   
   // Buttons
   buttons: {
-    start: '#facc15', // soft yellow
-    howToPlay: '#93c5fd', // pastel blue
+    start: '#EFC96B',
+    howToPlay: '#A8C19F',
   },
   
-  // Special colors
-  background: '#f5f3ff', // light lavender
-  card: '#ffffff',
-  text: '#262626',
-  border: '#ddd6fe',
-  notification: '#ef4444',
+  // Warm linen surfaces
+  background: '#F6F1E7',
+  card: '#FFFCF5',
+  text: '#352D26',
+  textSecondary: '#75685B',
+  border: '#E8DECE',
+  notification: '#C95F4A',
 };
 
 type ColorScale = Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
@@ -147,10 +146,11 @@ export function getThemeColors(darkMode: boolean) {
       start: Colors.buttons.start,
       howToPlay: primary[300],
     },
-    background: '#17151f',
-    card: '#24212e',
-    text: '#f5f3ff',
-    border: '#443a5c',
+    background: '#211F1B',
+    card: '#2D2923',
+    text: '#F6EFE3',
+    textSecondary: '#C6BBAE',
+    border: '#494035',
     notification: Colors.notification,
   };
 }

@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useTimeTracking } from '../system/useTimeTracking';
+import { create } from 'zustand';
 
 export interface NewsItem {
   id: string;
@@ -14,140 +14,198 @@ export interface NewsItem {
 }
 
 const NEWS_STORAGE_KEY = '@wallnance_market_news';
-const MAX_NEWS_ITEMS = 5;
+const MAX_NEWS_ITEMS = 30;
 
 const HEADLINE_TEMPLATES = {
   positive: [
-    { template: "{coin} hits new ATH after {reason}!", impact: 15 },
-    { template: "Elon Musk tweets about {coin}!", impact: 25 },
-    { template: "{coin} partners with major tech company!", impact: 20 },
-    { template: "Celebrities rush to buy {coin}!", impact: 18 },
-    { template: "{coin} trending on social media!", impact: 12 }
+    { template: '{coin} hits a new high after {reason}!', impact: 15 },
+    { template: 'Demand for {coin} rises following {reason}!', impact: 25 },
+    { template: '{coin} partners with a major tech company!', impact: 20 },
+    { template: 'Investors rally behind {coin} after {reason}!', impact: 18 },
+    { template: '{coin} is trending across the market!', impact: 12 },
   ],
   negative: [
-    { template: "{coin} dumps after whale sells!", impact: -15 },
-    { template: "FUD spreads about {coin}'s security!", impact: -20 },
-    { template: "{coin} faces regulatory scrutiny!", impact: -25 },
-    { template: "Major {coin} investor exits position!", impact: -18 },
-    { template: "Bug discovered in {coin} smart contract!", impact: -22 }
+    { template: '{coin} falls as large holders sell!', impact: -15 },
+    { template: 'Security concerns weigh on {coin}!', impact: -20 },
+    { template: '{coin} faces new regulatory scrutiny!', impact: -25 },
+    { template: 'Investors reduce exposure to {coin}!', impact: -18 },
+    { template: 'A reported bug pressures {coin}!', impact: -22 },
   ],
   neutral: [
-    { template: "{coin} announces platform update", impact: 5 },
-    { template: "New {coin} marketing campaign launches", impact: 3 },
-    { template: "{coin} community grows steadily", impact: 4 },
-    { template: "Analysts review {coin} performance", impact: -3 },
-    { template: "{coin} team expands development", impact: 2 }
-  ]
+    { template: '{coin} announces a platform update', impact: 5 },
+    { template: 'The {coin} community continues to grow', impact: 4 },
+    { template: 'Analysts publish a new outlook for {coin}', impact: -3 },
+    { template: '{coin} expands its development team', impact: 2 },
+  ],
 };
 
 const REASONS = [
-  "viral TikTok trend",
-  "celebrity endorsement",
-  "mysterious tweet",
-  "Reddit hype",
-  "meme competition"
+  'a new product launch',
+  'growing community activity',
+  'a major exchange listing',
+  'stronger trading volume',
+  'a successful network upgrade',
 ];
 
 const COINS = [
-  { name: "Kitcoin", emoji: "🐱" },
-  { name: "CrypTofu", emoji: "🧄" },
-  { name: "BorkChain", emoji: "🐶" },
-  { name: "StonxX", emoji: "🪙" }
+  { name: 'CrypTofu', emoji: '🍣' },
+  { name: 'SoyETH', emoji: '🌱' },
+  { name: 'BitRice', emoji: '🍚' },
+  { name: 'DogeBean', emoji: '🐶' },
+  { name: 'BobaCoin', emoji: '🧋' },
+  { name: 'NyanCash', emoji: '😺' },
+  { name: 'UniYen', emoji: '🦄' },
+  { name: 'StakeToken', emoji: '🥩' },
+  { name: 'MindCoin', emoji: '🧠' },
+  { name: 'ToiletPaper', emoji: '🧻' },
+  { name: 'BooBux', emoji: '👻' },
+  { name: 'PizzaFi', emoji: '🍕' },
+  { name: 'NinjaSwap', emoji: '🥷' },
+  { name: 'AlienFi', emoji: '🛸' },
+  { name: 'PlayVerse', emoji: '🎮' },
+  { name: 'MossChain', emoji: '🌿' },
+  { name: 'HoneyDrop', emoji: '🍯' },
+  { name: 'AcornAI', emoji: '🌰' },
+  { name: 'LanternPay', emoji: '🏮' },
+  { name: 'PuddleSwap', emoji: '🫧' },
+  { name: 'CloudHop', emoji: '☁️' },
+  { name: 'PebbleCoin', emoji: '🪨' },
+  { name: 'Sunbeam', emoji: '☀️' },
+  { name: 'CozyVerse', emoji: '🪴' },
+  { name: 'MapleChain', emoji: '🍁' },
 ];
 
-export function useMarketNews() {
-  const [news, setNews] = useState<NewsItem[]>([]);
-  const { eventsCount, lastVisit } = useTimeTracking();
+interface MarketNewsState {
+  news: NewsItem[];
+  hydrated: boolean;
+  setNews: (news: NewsItem[]) => void;
+  setHydrated: (hydrated: boolean) => void;
+}
 
-  useEffect(() => {
-    loadNews();
-  }, []);
+const useMarketNewsStore = create<MarketNewsState>((set) => ({
+  news: [],
+  hydrated: false,
+  setNews: (news) => set({ news }),
+  setHydrated: (hydrated) => set({ hydrated }),
+}));
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      generateNews(1); // Generate one news item every interval
-    }, 10000); // every 10 seconds, you can adjust this interval
+let hydrationPromise: Promise<void> | null = null;
+let newsFeedUsers = 0;
+let newsInterval: ReturnType<typeof setInterval> | null = null;
 
-    return () => clearInterval(interval);
-  }, []);
-
-  const loadNews = async () => {
-    try {
-      const storedNews = await AsyncStorage.getItem(NEWS_STORAGE_KEY);
-      if (storedNews) {
-        const parsedNews = JSON.parse(storedNews).map((item: any) => ({
-          ...item,
-          timestamp: new Date(item.timestamp)
-        }));
-        setNews(parsedNews);
-      }
-    } catch (error) {
-      console.error('Error loading news:', error);
-    }
-  };
-
-  const saveNews = async (newsItems: NewsItem[]) => {
-    try {
-      await AsyncStorage.setItem(NEWS_STORAGE_KEY, JSON.stringify(newsItems));
-    } catch (error) {
-      console.error('Error saving news:', error);
-    }
-  };
-
-  const generateNews = async (count: number) => {
-    console.log("Generating market news:", count);
-    const newItems: NewsItem[] = [];
-
-    for (let i = 0; i < count; i++) {
-      const type = Math.random() > 0.6 ? 'positive' : Math.random() > 0.3 ? 'negative' : 'neutral';
-      const coin = COINS[Math.floor(Math.random() * COINS.length)];
-      const template = HEADLINE_TEMPLATES[type][Math.floor(Math.random() * HEADLINE_TEMPLATES[type].length)];
-      const reason = REASONS[Math.floor(Math.random() * REASONS.length)];
-
-      const headline = template.template
-        .replace('{coin}', coin.name)
-        .replace('{reason}', reason);
-
-      newItems.push({
-        id: Date.now() + i.toString(),
-        timestamp: new Date(),
-        coin: coin.name,
-        headline,
-        emoji: coin.emoji,
-        impact: template.impact,
-        type,
-        applied: false
-      });
-    }
-
-    const updatedNews = [...newItems, ...news].slice(0, MAX_NEWS_ITEMS);
-    setNews(updatedNews);
-    await saveNews(updatedNews);
-  };
-
-  const getActiveImpacts = () => {
-    const impacts: Record<string, number> = {};
-
-    const updatedNews = news.map(item => {
-      if (!item.applied) {
-        if (!impacts[item.coin]) {
-          impacts[item.coin] = 0;
+async function hydrateNews(): Promise<void> {
+  if (useMarketNewsStore.getState().hydrated) return;
+  if (!hydrationPromise) {
+    hydrationPromise = (async () => {
+      try {
+        const storedNews = await AsyncStorage.getItem(NEWS_STORAGE_KEY);
+        if (storedNews) {
+          const parsed: unknown = JSON.parse(storedNews);
+          if (!Array.isArray(parsed)) throw new Error('Saved market news is not a list.');
+          useMarketNewsStore.getState().setNews(
+            parsed.map((item) => ({
+              ...item,
+              timestamp: new Date(item.timestamp),
+            })),
+          );
         }
-        impacts[item.coin] += item.impact / 100;
-        return { ...item, applied: true };
+      } catch (error) {
+        console.error('Error loading market news:', error);
+      } finally {
+        useMarketNewsStore.getState().setHydrated(true);
       }
-      return item;
+    })();
+  }
+  await hydrationPromise;
+}
+
+async function persistNews(news: NewsItem[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(NEWS_STORAGE_KEY, JSON.stringify(news));
+  } catch (error) {
+    console.error('Error saving market news:', error);
+  }
+}
+
+async function generateNews(count: number): Promise<void> {
+  await hydrateNews();
+  const generated: NewsItem[] = [];
+
+  for (let index = 0; index < count; index += 1) {
+    const type = Math.random() > 0.6 ? 'positive' : Math.random() > 0.3 ? 'negative' : 'neutral';
+    const coin = COINS[Math.floor(Math.random() * COINS.length)];
+    const templateList = HEADLINE_TEMPLATES[type];
+    const template = templateList[Math.floor(Math.random() * templateList.length)];
+    const reason = REASONS[Math.floor(Math.random() * REASONS.length)];
+    const headline = template.template
+      .replace('{coin}', coin.name)
+      .replace('{reason}', reason);
+
+    generated.push({
+      id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date(),
+      coin: coin.name,
+      headline,
+      emoji: coin.emoji,
+      impact: template.impact,
+      type,
+      applied: false,
     });
+  }
 
-    setNews(updatedNews);
-    saveNews(updatedNews);
+  const updatedNews = [...generated, ...useMarketNewsStore.getState().news].slice(0, MAX_NEWS_ITEMS);
+  useMarketNewsStore.getState().setNews(updatedNews);
+  await persistNews(updatedNews);
+}
 
-    return impacts;
+function getActiveImpacts(): Record<string, number> {
+  const currentNews = useMarketNewsStore.getState().news;
+  const impacts: Record<string, number> = {};
+  let hasNewImpact = false;
+  const updatedNews = currentNews.map((item) => {
+    if (item.applied) return item;
+    hasNewImpact = true;
+    const age = Date.now() - new Date(item.timestamp).getTime();
+    if (age >= 0 && age <= 60_000) {
+      impacts[item.coin] = (impacts[item.coin] ?? 0) + item.impact;
+    }
+    return { ...item, applied: true };
+  });
+
+  if (hasNewImpact) {
+    useMarketNewsStore.getState().setNews(updatedNews);
+    void persistNews(updatedNews);
+  }
+  return impacts;
+}
+
+function startNewsFeed(): () => void {
+  newsFeedUsers += 1;
+  void hydrateNews();
+
+  if (!newsInterval) {
+    newsInterval = setInterval(() => {
+      if (useMarketNewsStore.getState().hydrated) void generateNews(1);
+    }, 30_000);
+  }
+
+  return () => {
+    newsFeedUsers = Math.max(0, newsFeedUsers - 1);
+    if (newsFeedUsers === 0 && newsInterval) {
+      clearInterval(newsInterval);
+      newsInterval = null;
+    }
   };
+}
+
+export function useMarketNews() {
+  const news = useMarketNewsStore((state) => state.news);
+
+  useEffect(() => startNewsFeed(), []);
 
   return {
     news,
     generateNews,
-    getActiveImpacts
+    getActiveImpacts,
   };
 }

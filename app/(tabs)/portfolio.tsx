@@ -1,4 +1,4 @@
-import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions, Modal, TextInput } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import { Animated } from 'react-native';
 import BaseColors from '@/src/constants/Colors';
@@ -8,20 +8,17 @@ import GameButton from '@/src/components/buttons/GameButton';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useMarketPrices } from '@/src/hooks/market/useMarketPrices';
 import { useNavigation } from 'expo-router';
-import { saveGameData, STORAGE_KEYS } from '@/utils/saveGame';
 import { useEffect, useState } from 'react';
 import { useCompanyShares } from '@/src/hooks/useCompanyShares';
-import DetailedChart from '@/src/components/charts/DetailedChart';
-import PortfolioChart from '@/src/components/charts/PortfolioChart';
+import PortfolioInsights from '@/src/components/charts/PortfolioInsights';
 
 export default function PortfolioScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
-  const { balance, portfolio } = usePlayerFinances();
+  const { balance, portfolio, playerStats, sellCoin } = usePlayerFinances();
   const prices = useMarketPrices();
   const navigation = useNavigation();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
-  const isMediumScreen = width < 600;
   const isTablet = width >= 768;
 
   const shares = useCompanyShares();
@@ -47,28 +44,13 @@ export default function PortfolioScreen() {
     };
   });
 
-  const todayPL = enrichedPortfolio.reduce((acc, coin) => {
-    const yesterdayPrice = coin.currentPrice / 1.02;
-    const dailyChange = coin.currentPrice - yesterdayPrice;
-    return acc + dailyChange * coin.quantity;
-  }, 0);
-
-  const monthPL = enrichedPortfolio.reduce((acc, coin) => {
-    const monthlyChange = coin.currentPrice * 0.1;
-    return acc + monthlyChange * coin.quantity;
-  }, 0);
-
-  useEffect(() => {
-    const saveData = async () => {
-      await saveGameData(STORAGE_KEYS.BALANCE, balance);
-      await saveGameData(STORAGE_KEYS.PORTFOLIO, portfolio);
-    };
-    saveData();
-  }, [balance, portfolio]);
-
-  const [selectedRange, setSelectedRange] = useState<'1D' | '7D' | '1M' | '3M' | '1Y'>('1D');
   const [sortBy, setSortBy] = useState<'Name' | 'Gain/Loss' | 'Value'>('Name');
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
+  const [sellingAssetName, setSellingAssetName] = useState<string | null>(null);
+  const [sellQuantity, setSellQuantity] = useState('');
+  const [sellError, setSellError] = useState<string | null>(null);
+  const [isSelling, setIsSelling] = useState(false);
+  const assetToSell = enrichedPortfolio.find(asset => asset.name === sellingAssetName);
 
   const badgeAnim = useState(new Animated.Value(0))[0];
   useEffect(() => {
@@ -80,36 +62,58 @@ export default function PortfolioScreen() {
   }, []);
 
   const totalPortfolioValue = enrichedPortfolio.reduce((acc, cur) => acc + cur.totalValue, 0);
-  const totalPortfolioChange = enrichedPortfolio.length > 0 
-    ? enrichedPortfolio.reduce((acc, cur) => acc + cur.roi, 0) / enrichedPortfolio.length 
+  const totalPortfolioCost = enrichedPortfolio.reduce((acc, cur) => acc + cur.totalCost, 0);
+  const totalPortfolioChange = totalPortfolioCost > 0
+    ? ((totalPortfolioValue - totalPortfolioCost) / totalPortfolioCost) * 100
     : 0;
 
-  // Prepare data for portfolio chart with responsive sizing
   const portfolioAssets = enrichedPortfolio.map(asset => ({
     name: asset.name,
     value: asset.totalValue,
+    cost: asset.totalCost,
     quantity: asset.quantity,
     change: asset.roi,
+    gainLoss: asset.gainLoss,
     emoji: asset.emoji,
   }));
 
-  // Generate price history for selected asset
-  const generateAssetHistory = (currentPrice: number, range: '1H' | '1D' | '7D' | '1M' | '3M' | '1Y') => {
-    const points = range === '1H' ? 12 : range === '1D' ? 24 : range === '7D' ? 7 : range === '1M' ? 30 : range === '3M' ? 90 : 365;
-    const data = [];
-    let price = currentPrice;
-    
-    for (let i = points - 1; i >= 0; i--) {
-      const volatility = 0.02; // 2% volatility
-      const change = (Math.random() - 0.5) * volatility;
-      price = price * (1 + change);
-      data.push(parseFloat(price.toFixed(2)));
-    }
-    
-    return data.reverse();
+  const openSellModal = (assetName: string) => {
+    const asset = enrichedPortfolio.find(item => item.name === assetName);
+    if (!asset) return;
+
+    setSellingAssetName(assetName);
+    setSellQuantity(String(asset.quantity));
+    setSellError(null);
   };
 
-  const [assetTimeRange, setAssetTimeRange] = useState<'1H' | '1D' | '7D' | '1M' | '3M' | '1Y'>('1D');
+  const handleSellAsset = async () => {
+    if (!assetToSell) return;
+
+    const quantity = Number(sellQuantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setSellError('Enter a quantity greater than zero.');
+      return;
+    }
+    if (sellQuantity.includes('.') && sellQuantity.split('.')[1].length > 8) {
+      setSellError('Quantity can have up to 8 decimal places.');
+      return;
+    }
+    if (quantity > assetToSell.quantity) {
+      setSellError(`You only have ${assetToSell.quantity} ${assetToSell.name}.`);
+      return;
+    }
+
+    setIsSelling(true);
+    setSellError(null);
+    try {
+      await sellCoin(assetToSell.name, quantity, assetToSell.currentPrice);
+      setSellingAssetName(null);
+    } catch (error) {
+      setSellError(error instanceof Error ? error.message : 'Unable to sell this asset.');
+    } finally {
+      setIsSelling(false);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -142,100 +146,86 @@ export default function PortfolioScreen() {
           </Text>
         </View>
 
-        <View style={[
-          styles.portfolioValueSection, 
-          isSmallScreen && styles.portfolioValueSectionSmall,
-          isTablet && styles.portfolioValueSectionTablet
-        ]}>
-          <Text style={[
-            styles.portfolioValueLabel, 
-            isSmallScreen && styles.portfolioValueLabelSmall,
-            isTablet && styles.portfolioValueLabelTablet
-          ]}>
-            📊 Total Portfolio Value:
+        <View style={[styles.portfolioValueSection, isSmallScreen && styles.portfolioValueSectionSmall]}>
+          <Text style={styles.portfolioValueLabel}>TOTAL ASSET VALUE</Text>
+          <Text style={[styles.portfolioValueAmount, isSmallScreen && styles.portfolioValueAmountSmall]}>
+            ${totalPortfolioValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Text>
-          <Text style={[
-            styles.portfolioValueAmount, 
-            isSmallScreen && styles.portfolioValueAmountSmall,
-            isTablet && styles.portfolioValueAmountTablet
-          ]}>
-            ${totalPortfolioValue.toFixed(2)}
-          </Text>
-          
-          <View style={[
-            styles.plSnapshotSection, 
-            isSmallScreen && styles.plSnapshotSectionSmall,
-            isTablet && styles.plSnapshotSectionTablet
-          ]}>
-            <Text style={[
-              styles.plSnapshotLabel, 
-              isSmallScreen && styles.plSnapshotLabelSmall,
-              isTablet && styles.plSnapshotLabelTablet
-            ]}>
-              📈 P&L Snapshot:
-            </Text>
-            <View style={[
-              styles.plSnapshotRow, 
-              isSmallScreen && styles.plSnapshotRowSmall,
-              isTablet && styles.plSnapshotRowTablet
-            ]}>
+          <View style={styles.portfolioHeroFooter}>
+            <View style={styles.heroMetric}>
+              <Text style={styles.heroMetricLabel}>Invested</Text>
+              <Text style={styles.heroMetricValue}>${totalPortfolioCost.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+            </View>
+            <View style={styles.heroMetric}>
+              <Text style={styles.heroMetricLabel}>Unrealized P&L</Text>
               <Text style={[
-                styles.plSnapshotItem, 
-                isSmallScreen && styles.plSnapshotItemSmall,
-                isTablet && styles.plSnapshotItemTablet
+                styles.heroMetricValue,
+                { color: totalPortfolioValue >= totalPortfolioCost ? Colors.success[600] : Colors.error[600] },
               ]}>
-                Today: <Text style={{ color: todayPL >= 0 ? 'green' : 'red' }}>
-                  {todayPL >= 0 ? '+' : ''}${todayPL.toFixed(2)}
-                </Text>
-              </Text>
-              <Text style={[
-                styles.plSnapshotItem, 
-                isSmallScreen && styles.plSnapshotItemSmall,
-                isTablet && styles.plSnapshotItemTablet
-              ]}>
-                30 Days: <Text style={{ color: monthPL >= 0 ? 'green' : 'red' }}>
-                  {monthPL >= 0 ? '+' : ''}${monthPL.toFixed(2)}
-                </Text>
+                {totalPortfolioValue >= totalPortfolioCost ? '+' : ''}${(totalPortfolioValue - totalPortfolioCost).toLocaleString(undefined, { maximumFractionDigits: 2 })} ({totalPortfolioChange.toFixed(2)}%)
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Enhanced Portfolio Chart with Responsive Sizing */}
-        {enrichedPortfolio.length > 0 && (
-          <PortfolioChart
+        {/* Holdings-based distribution, performance, and real trade history */}
+        {(enrichedPortfolio.length > 0 || playerStats.transactions.length > 0) && (
+          <PortfolioInsights
             assets={portfolioAssets}
+            transactions={playerStats.transactions}
             totalValue={totalPortfolioValue}
+            totalCost={totalPortfolioCost}
             totalChange={totalPortfolioChange}
-            timeRange={selectedRange}
-            onTimeRangeChange={setSelectedRange}
-            width={width}
-            height={height}
-            isSmallScreen={isSmallScreen}
-            isMediumScreen={isMediumScreen}
-            isTablet={isTablet}
           />
         )}
 
-        {/* Individual Asset Detailed Chart */}
+        {/* Individual asset analysis is based on actual holdings and completed trades. */}
         {selectedAsset && enrichedPortfolio.find(asset => asset.name === selectedAsset) && (
-          <DetailedChart
-            data={generateAssetHistory(
-              enrichedPortfolio.find(asset => asset.name === selectedAsset)!.currentPrice,
-              assetTimeRange
-            )}
-            title={`${selectedAsset} Analysis`}
-            timeRange={assetTimeRange}
-            onTimeRangeChange={setAssetTimeRange}
-            currentPrice={enrichedPortfolio.find(asset => asset.name === selectedAsset)!.currentPrice}
-            change={enrichedPortfolio.find(asset => asset.name === selectedAsset)!.roi}
-            volume={Math.floor(Math.random() * 1000000)}
-            marketCap={Math.floor(Math.random() * 10000000)}
-            high24h={enrichedPortfolio.find(asset => asset.name === selectedAsset)!.currentPrice * 1.05}
-            low24h={enrichedPortfolio.find(asset => asset.name === selectedAsset)!.currentPrice * 0.95}
-            showVolume={true}
-            showIndicators={true}
-          />
+          (() => {
+            const asset = enrichedPortfolio.find(item => item.name === selectedAsset)!;
+            const assetTransactions = playerStats.transactions
+              .filter(transaction => transaction.coinName === asset.name)
+              .slice(0, 4);
+            return (
+              <View style={styles.analysisCard}>
+                <Text style={styles.analysisTitle}>{asset.emoji} {asset.name} performance</Text>
+                <View style={styles.analysisMetrics}>
+                  <View style={styles.analysisMetric}>
+                    <Text style={styles.analysisLabel}>Current value</Text>
+                    <Text style={styles.analysisValue}>${asset.totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  </View>
+                  <View style={styles.analysisMetric}>
+                    <Text style={styles.analysisLabel}>Average buy</Text>
+                    <Text style={styles.analysisValue}>${asset.avgPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+                  </View>
+                  <View style={styles.analysisMetric}>
+                    <Text style={styles.analysisLabel}>Unrealized return</Text>
+                    <Text style={[
+                      styles.analysisValue,
+                      { color: asset.gainLoss >= 0 ? Colors.success[600] : Colors.error[600] },
+                    ]}>
+                      {asset.gainLoss >= 0 ? '+' : ''}${asset.gainLoss.toLocaleString(undefined, { maximumFractionDigits: 2 })} ({asset.roi.toFixed(2)}%)
+                    </Text>
+                  </View>
+                </View>
+                {assetTransactions.length > 0 && (
+                  <View style={styles.assetHistory}>
+                    <Text style={styles.analysisLabel}>Recent trades</Text>
+                    {assetTransactions.map(transaction => (
+                      <View key={transaction.id} style={styles.assetHistoryRow}>
+                        <Text style={styles.assetHistoryText}>
+                          {transaction.type === 'buy' ? 'Bought' : 'Sold'} {transaction.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                        </Text>
+                        <Text style={styles.assetHistoryText}>
+                          ${transaction.totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })} · {new Date(transaction.timestamp).toLocaleDateString()}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+          })()
         )}
 
         <View style={styles.portfolioSection}>
@@ -329,7 +319,7 @@ export default function PortfolioScreen() {
                       isTablet && styles.assetBadgeTablet
                     ]}>
                       {coin.gainLoss >= 0 ? '+' : ''}
-                      {coin.totalValue !== 0 ? ((coin.gainLoss / coin.totalValue) * 100).toFixed(2) : '0.00'}%
+                      {coin.roi.toFixed(2)}%
                     </Animated.Text>
                     <Text style={[
                       styles.expandIcon, 
@@ -425,12 +415,7 @@ export default function PortfolioScreen() {
                 />
                 <GameButton
                   title="📉 Sell Asset"
-                  onPress={() => {
-                    (navigation as any).navigate('market', {
-                      action: 'sell',
-                      coin: coin.name,
-                    });
-                  }}
+                  onPress={() => openSellModal(coin.name)}
                   style={[
                     styles.sellButton, 
                     isSmallScreen && styles.actionButtonSmall,
@@ -486,6 +471,70 @@ export default function PortfolioScreen() {
           )}
         </View>
       </ScrollView>
+
+      <Modal
+        visible={Boolean(assetToSell)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isSelling) setSellingAssetName(null);
+        }}
+      >
+        <View style={styles.sellModalOverlay}>
+          <View style={styles.sellModal}>
+            {assetToSell && (
+              <>
+                <Text style={styles.sellModalTitle}>
+                  Sell {assetToSell.emoji} {assetToSell.name}
+                </Text>
+                <Text style={styles.sellModalSubtitle}>
+                  You own {assetToSell.quantity.toLocaleString(undefined, { maximumFractionDigits: 8 })} · ${assetToSell.currentPrice.toFixed(2)} each
+                </Text>
+
+                <View style={styles.sellQuantityHeader}>
+                  <Text style={styles.sellQuantityLabel}>Quantity to sell</Text>
+                  <TouchableOpacity
+                    onPress={() => setSellQuantity(String(assetToSell.quantity))}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.sellAllText}>Sell all</Text>
+                  </TouchableOpacity>
+                </View>
+                <TextInput
+                  accessibilityLabel="Quantity to sell"
+                  style={styles.sellQuantityInput}
+                  value={sellQuantity}
+                  onChangeText={setSellQuantity}
+                  keyboardType="decimal-pad"
+                  selectTextOnFocus
+                />
+                <Text style={styles.sellEstimate}>
+                  Estimated gross proceeds: ${(assetToSell.currentPrice * (Number(sellQuantity) || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </Text>
+                {sellError && <Text style={styles.sellError}>{sellError}</Text>}
+
+                <View style={styles.sellModalActions}>
+                  <TouchableOpacity
+                    style={styles.sellCancelButton}
+                    onPress={() => setSellingAssetName(null)}
+                    disabled={isSelling}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.sellCancelText}>Keep asset</Text>
+                  </TouchableOpacity>
+                  <GameButton
+                    title={isSelling ? 'Selling…' : 'Confirm sale'}
+                    onPress={handleSellAsset}
+                    disabled={isSelling}
+                    style={styles.sellConfirmButton}
+                    textStyle={styles.sellConfirmText}
+                  />
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -552,9 +601,16 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     marginTop: Layout.spacing.lg,
   },
   portfolioValueSection: {
+    backgroundColor: Colors.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Layout.spacing.lg,
     marginBottom: Layout.spacing.lg,
+    ...Layout.shadows.small,
   },
   portfolioValueSectionSmall: {
+    padding: Layout.spacing.md,
     marginBottom: Layout.spacing.md,
   },
   portfolioValueSectionTablet: {
@@ -562,9 +618,10 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   portfolioValueLabel: {
     fontFamily: 'Nunito-Bold',
-    fontSize: 16,
-    color: Colors.neutral[800],
-    marginBottom: 4,
+    fontSize: 11,
+    letterSpacing: 1,
+    color: Colors.neutral[500],
+    marginBottom: 6,
   },
   portfolioValueLabelSmall: {
     fontSize: 14,
@@ -574,14 +631,36 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   portfolioValueAmount: {
     fontFamily: 'Nunito-Bold',
-    fontSize: 24,
-    color: Colors.primary[700],
+    fontSize: 32,
+    color: Colors.text,
   },
   portfolioValueAmountSmall: {
-    fontSize: 20,
+    fontSize: 25,
   },
   portfolioValueAmountTablet: {
     fontSize: 32,
+  },
+  portfolioHeroFooter: {
+    flexDirection: 'row',
+    gap: Layout.spacing.lg,
+    marginTop: Layout.spacing.md,
+    paddingTop: Layout.spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  heroMetric: {
+    flex: 1,
+  },
+  heroMetricLabel: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 11,
+    color: Colors.neutral[500],
+    marginBottom: 4,
+  },
+  heroMetricValue: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 14,
+    color: Colors.text,
   },
   plSnapshotSection: {
     marginTop: Layout.spacing.sm,
@@ -711,7 +790,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   sortButtonText: {
     fontSize: 13,
     fontFamily: 'Nunito-Regular',
-    color: '#000',
+    color: Colors.neutral[700],
   },
   sortButtonTextSmall: {
     fontSize: 11,
@@ -723,16 +802,13 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     color: '#fff',
   },
   assetCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: Colors.card,
     borderRadius: 16,
     padding: 16,
     marginBottom: Layout.spacing.md,
-    borderWidth: 0,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Layout.shadows.small,
   },
   assetCardSmall: {
     borderRadius: 12,
@@ -899,6 +975,105 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  sellModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(32, 26, 20, 0.55)',
+    padding: Layout.spacing.lg,
+  },
+  sellModal: {
+    width: '100%',
+    maxWidth: 460,
+    backgroundColor: Colors.card,
+    borderRadius: Layout.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Layout.spacing.lg,
+    ...Layout.shadows.large,
+  },
+  sellModalTitle: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.text,
+    fontSize: 22,
+    marginBottom: Layout.spacing.xs,
+  },
+  sellModalSubtitle: {
+    fontFamily: 'Nunito-Regular',
+    color: Colors.textSecondary,
+    fontSize: 13,
+    marginBottom: Layout.spacing.lg,
+  },
+  sellQuantityHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Layout.spacing.xs,
+  },
+  sellQuantityLabel: {
+    fontFamily: 'Nunito-SemiBold',
+    color: Colors.text,
+    fontSize: 14,
+  },
+  sellAllText: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.primary[600],
+    fontSize: 13,
+  },
+  sellQuantityInput: {
+    minHeight: 52,
+    backgroundColor: Colors.background,
+    color: Colors.text,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Layout.borderRadius.md,
+    paddingHorizontal: Layout.spacing.md,
+    fontFamily: 'Nunito-Bold',
+    fontSize: 18,
+  },
+  sellEstimate: {
+    fontFamily: 'Nunito-SemiBold',
+    color: Colors.textSecondary,
+    fontSize: 13,
+    marginTop: Layout.spacing.sm,
+  },
+  sellError: {
+    fontFamily: 'Nunito-SemiBold',
+    color: Colors.error[700],
+    fontSize: 13,
+    marginTop: Layout.spacing.sm,
+  },
+  sellModalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Layout.spacing.sm,
+    marginTop: Layout.spacing.lg,
+  },
+  sellCancelButton: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.neutral[100],
+    borderRadius: Layout.borderRadius.md,
+  },
+  sellCancelText: {
+    fontFamily: 'Nunito-Bold',
+    color: Colors.neutral[700],
+    fontSize: 14,
+  },
+  sellConfirmButton: {
+    flex: 1,
+    minHeight: 48,
+    justifyContent: 'center',
+    backgroundColor: Colors.error[600],
+    borderRadius: Layout.borderRadius.md,
+    paddingVertical: Layout.spacing.sm,
+    paddingHorizontal: Layout.spacing.sm,
+  },
+  sellConfirmText: {
+    fontSize: 14,
+  },
   analyzeButton: {
     backgroundColor: Colors.primary[500],
     flex: 1,
@@ -986,5 +1161,57 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   emptyPortfolioSubtextTablet: {
     fontSize: 18,
+  },
+  analysisCard: {
+    backgroundColor: Colors.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Layout.spacing.lg,
+    marginBottom: Layout.spacing.lg,
+  },
+  analysisTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 18,
+    color: Colors.text,
+    marginBottom: Layout.spacing.md,
+  },
+  analysisMetrics: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Layout.spacing.md,
+  },
+  analysisMetric: {
+    flexGrow: 1,
+    minWidth: '40%',
+  },
+  analysisLabel: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 11,
+    color: Colors.neutral[500],
+    marginBottom: 4,
+  },
+  analysisValue: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 14,
+    color: Colors.text,
+  },
+  assetHistory: {
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    marginTop: Layout.spacing.md,
+    paddingTop: Layout.spacing.md,
+    gap: Layout.spacing.sm,
+  },
+  assetHistoryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  assetHistoryText: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 11,
+    color: Colors.neutral[600],
   },
 });

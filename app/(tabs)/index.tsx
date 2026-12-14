@@ -1,178 +1,343 @@
-import { View, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
-import Text from '@/src/components/LocalizedText';
+import React, { useEffect, useRef } from 'react';
+import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
-import { ChartLine as LineChart, Users } from 'lucide-react-native';
-import BaseColors from '@/src/constants/Colors';
-import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
-import Layout from '@/src/constants/Layout';
-import { useCompanyName } from '@/src/hooks/useCompanyName';
+import { useThemeColors } from '@/src/hooks/settings/useThemeColors';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
-import { useMarketPrices, getMarketItemByName } from '@/src/hooks/market/useMarketPrices';
-import { useMarketNews } from '@/src/hooks/market/useMarketNews';
-import { formatMoney } from '@/utils/number';
-import MiniCard from '@/src/components/dashboard/MiniCard';
-import DashboardButton from '@/src/components/dashboard/DashboardButton';
+import { useMarketPrices } from '../../src/hooks/market/useMarketPrices';
+import { useCompanyName } from '../../src/hooks/useCompanyName';
+import { useMarketNews } from '../../src/hooks/market/useMarketNews';
 
-export default function DashboardScreen() {
-  const { colors: Colors, styles } = useThemeStyles(createStyles);
+function formatMoney(value: number): string {
+  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
+  return `$${value.toFixed(2)}`;
+}
+
+function topItems<T>(items: T[], score: (item: T) => number, count = 3): T[] {
+  return [...items].sort((a, b) => score(b) - score(a)).slice(0, count);
+}
+
+export default function HomeScreen() {
+  const Colors = useThemeColors();
+  const { width } = useWindowDimensions();
+  const { balance, portfolio, playerStats, getEquityValue } = usePlayerFinances();
   const { companyName } = useCompanyName();
-  const { balance, portfolio, playerStats } = usePlayerFinances();
   const tokens = useMarketPrices();
   const { news } = useMarketNews();
-  const { width } = useWindowDimensions();
-  const isSmallScreen = width < 400;
+  const isCompact = width < 420;
+  const homeFloat = useRef(new Animated.Value(0)).current;
 
-  const topN = (arr: any[] = [], key: string, n = 3, desc = true) =>
-    [...(arr || [])]
-      .sort((a, b) => desc ? b[key] - a[key] : a[key] - b[key])
-      .slice(0, n);
-
-  if (!tokens || tokens.length === 0) {
-    return (
-      <View style={styles.container}>
-        <Text style={[styles.loadingText, isSmallScreen && styles.loadingTextSmall]}>
-          📉 Loading market data...
-        </Text>
-      </View>
+  useEffect(() => {
+    const floatLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(homeFloat, { toValue: 1, duration: 2100, useNativeDriver: true }),
+        Animated.timing(homeFloat, { toValue: 0, duration: 2100, useNativeDriver: true }),
+      ])
     );
-  }
+    floatLoop.start();
+    return () => floatLoop.stop();
+  }, [homeFloat]);
 
-  const hotCoins = topN(tokens, 'price', 3);
-  const topGainers = topN(tokens, 'change', 3);
-  const topVolume = topN(tokens, 'volume24h', 3); // ✅ fixed key
+  const investedValue = getEquityValue();
+  const empireValue = balance + investedValue;
+  const trending = topItems(tokens, (item) => item.change);
+  const latestNews = news[0];
+  const playerName = companyName?.trim() || 'Little Tycoon';
 
-  // ✅ Real equity value: cash + portfolio holdings at current market price
-  const calculateEquityValue = (): number => {
-    const portfolioValue = Object.entries(portfolio).reduce((total, [name, entry]) => {
-      if (typeof entry !== 'object' || entry === null || !('quantity' in entry)) return total;
-      const marketItem = getMarketItemByName(tokens, name);
-      const currentPrice = marketItem && typeof marketItem === 'object' ? marketItem.price : entry.avgPrice;
-      return total + entry.quantity * currentPrice;
-    }, 0);
-    return balance + portfolioValue;
-  };
+  const styles = StyleSheet.create({
+    screen: { flex: 1, backgroundColor: Colors.background },
+    content: {
+      width: '100%',
+      maxWidth: 1120,
+      alignSelf: 'center',
+      paddingHorizontal: isCompact ? 16 : 24,
+      paddingTop: 16,
+      paddingBottom: 28,
+    },
+    header: { marginBottom: 20 },
+    eyebrow: {
+      color: Colors.secondary[700],
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 1.4,
+      marginBottom: 8,
+      textTransform: 'uppercase',
+    },
+    welcomeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    title: { color: Colors.text, fontSize: isCompact ? 25 : 30, fontWeight: '800' },
+    subtitle: { color: Colors.textSecondary, fontSize: 14, marginTop: 5 },
+    welcomeBadge: {
+      width: 54,
+      height: 54,
+      borderRadius: 19,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: Colors.secondary[100],
+      marginLeft: 12,
+    },
+    welcomeEmoji: { fontSize: 27 },
+    hero: {
+      padding: isCompact ? 20 : 26,
+      borderRadius: 28,
+      backgroundColor: Colors.primary[50],
+      borderColor: Colors.primary[200],
+      borderWidth: 1,
+      marginBottom: 22,
+    },
+    heroTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+    heroLabel: {
+      color: Colors.primary[700],
+      fontSize: 11,
+      fontWeight: '800',
+      letterSpacing: 1.3,
+      marginBottom: 8,
+    },
+    heroValue: { color: Colors.text, fontSize: isCompact ? 32 : 39, fontWeight: '900' },
+    homeEmoji: { fontSize: 30, marginLeft: 12 },
+    heroDivider: { height: 1, backgroundColor: Colors.primary[200], marginVertical: 18 },
+    heroBottom: {
+      flexDirection: isCompact ? 'column' : 'row',
+      alignItems: isCompact ? 'stretch' : 'center',
+      justifyContent: 'space-between',
+      gap: 14,
+    },
+    heroMetrics: { flexDirection: 'row', gap: 26 },
+    heroMetricLabel: { color: Colors.textSecondary, fontSize: 12, marginBottom: 4 },
+    heroMetricValue: { color: Colors.text, fontSize: 15, fontWeight: '800' },
+    heroButton: {
+      minHeight: 44,
+      paddingHorizontal: 18,
+      borderRadius: 15,
+      backgroundColor: Colors.accent[300],
+      alignItems: 'center',
+      justifyContent: 'center',
+      alignSelf: isCompact ? 'flex-start' : 'auto',
+    },
+    heroButtonText: { color: Colors.text, fontWeight: '800', fontSize: 13 },
+    section: { marginBottom: 22 },
+    sectionHeading: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+      marginBottom: 12,
+    },
+    sectionTitle: { color: Colors.text, fontSize: 19, fontWeight: '800' },
+    sectionCaption: { color: Colors.textSecondary, fontSize: 12, marginTop: 3 },
+    statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    statCard: {
+      flexGrow: 1,
+      flexBasis: isCompact ? '30%' : 0,
+      minWidth: 0,
+      padding: isCompact ? 12 : 15,
+      borderRadius: 20,
+      backgroundColor: Colors.card,
+      borderWidth: 1,
+      borderColor: Colors.border,
+    },
+    statEmoji: { fontSize: 20, marginBottom: 10 },
+    statLabel: { color: Colors.textSecondary, fontSize: isCompact ? 11 : 12, marginBottom: 5 },
+    statValue: { color: Colors.text, fontSize: isCompact ? 15 : 17, fontWeight: '800' },
+    newsCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 16,
+      borderRadius: 20,
+      backgroundColor: Colors.card,
+      borderWidth: 1,
+      borderColor: Colors.border,
+    },
+    newsEmoji: { fontSize: 25, marginRight: 13 },
+    newsCopy: { flex: 1 },
+    newsLabel: {
+      color: Colors.secondary[700],
+      fontSize: 10,
+      fontWeight: '800',
+      letterSpacing: 1,
+      marginBottom: 5,
+    },
+    newsHeadline: { color: Colors.text, fontSize: 14, fontWeight: '700', lineHeight: 20 },
+    newsArrow: { color: Colors.primary[600], fontSize: 23, fontWeight: '700', marginLeft: 8 },
+    trendGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    trendCard: {
+      flexGrow: 1,
+      flexBasis: isCompact ? '100%' : '30%',
+      padding: 15,
+      borderRadius: 18,
+      backgroundColor: Colors.card,
+      borderWidth: 1,
+      borderColor: Colors.border,
+    },
+    trendHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    trendName: { color: Colors.text, fontSize: 14, fontWeight: '800' },
+    trendPrice: { color: Colors.text, fontSize: 18, fontWeight: '900', marginTop: 12 },
+    trendChange: { fontSize: 12, fontWeight: '800', marginTop: 4 },
+    actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    actionCard: {
+      flexGrow: 1,
+      flexBasis: isCompact ? '45%' : '22%',
+      minHeight: 96,
+      padding: 15,
+      borderRadius: 20,
+      backgroundColor: Colors.card,
+      borderWidth: 1,
+      borderColor: Colors.border,
+      justifyContent: 'space-between',
+    },
+    actionEmoji: { fontSize: 23 },
+    actionLabel: { color: Colors.text, fontSize: 13, fontWeight: '800', marginTop: 11 },
+  });
 
-  // ✅ Trust based on win rate + trade activity
-  const calculateTrust = (): number => {
-    const { totalTrades, profitableTrades } = playerStats;
-    if (totalTrades === 0) return 0;
-    const winRate = profitableTrades / totalTrades;
-    const activityScore = Math.min(totalTrades / 50, 1);
-    const trust = Math.round((winRate * 70 + activityScore * 30));
-    return Math.min(trust, 100);
-  };
-
-  // ✅ Dynamic news from hook, fallback if empty
-  const latestNews: string =
-    news && news.length > 0
-      ? news[0].headline
-      : `${topGainers[0]?.name ?? 'Market'} is trending · Check the latest prices`;
+  const actions = [
+    { title: 'Explore market', emoji: '🪙', route: '/market' as const },
+    { title: 'View assets', emoji: '📊', route: '/portfolio' as const },
+    { title: 'Learn & earn', emoji: '📚', route: '/LearnAndEarn' as const },
+    { title: 'Challenges', emoji: '🏆', route: '/events' as const },
+  ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={[styles.header, isSmallScreen && styles.headerSmall]}>
-        <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>Wallnance Overview</Text>
-        <Text style={[styles.subtitle, isSmallScreen && styles.subtitleSmall]}>
-          All your assets & market insights in one place
-        </Text>
-      </View>
-
-      <View style={[styles.statsContainer, isSmallScreen && styles.statsContainerSmall]}>
-        <View style={[styles.statCard, isSmallScreen && styles.statCardSmall]}>
-          <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>Balance</Text>
-          <Text style={[styles.statValue, isSmallScreen && styles.statValueSmall]}>
-            💰 {formatMoney(balance)}
-          </Text>
-        </View>
-        <View style={[styles.statCard, isSmallScreen && styles.statCardSmall]}>
-          <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>Trust</Text>
-          <Text style={[styles.statValue, isSmallScreen && styles.statValueSmall]}>
-            📈 {calculateTrust()}%
-          </Text>
-        </View>
-        <View style={[styles.statCard, isSmallScreen && styles.statCardSmall]}>
-          <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>Equity Value</Text>
-          <Text style={[styles.statValue, isSmallScreen && styles.statValueSmall]}>
-            🏦 {formatMoney(calculateEquityValue())}
-          </Text>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={styles.header}>
+        <Text style={styles.eyebrow}>WALLNANCE TYCOON</Text>
+        <View style={styles.welcomeRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Welcome back, {playerName}!</Text>
+            <Text style={styles.subtitle}>Your little corner of the market is ready.</Text>
+          </View>
+          <View style={styles.welcomeBadge}><Text style={styles.welcomeEmoji}>🌿</Text></View>
         </View>
       </View>
 
-      <View style={[styles.cardRow, isSmallScreen && styles.cardRowSmall]}>
-        <MiniCard title="Hot Coins" items={hotCoins} />
-        <MiniCard title="Top Gainer" items={topGainers} />
-        <MiniCard title="Top Volume" items={topVolume} />
+      <View style={styles.hero}>
+        <View style={styles.heroTop}>
+          <View>
+            <Text style={styles.heroLabel}>YOUR EMPIRE VALUE</Text>
+            <Text style={styles.heroValue}>{formatMoney(empireValue)}</Text>
+          </View>
+          <Animated.View
+            style={{
+              transform: [{
+                translateY: homeFloat.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, -7],
+                }),
+              }],
+            }}
+          >
+            <Text style={styles.homeEmoji}>🏡</Text>
+          </Animated.View>
+        </View>
+        <View style={styles.heroDivider} />
+        <View style={styles.heroBottom}>
+          <View style={styles.heroMetrics}>
+            <View>
+              <Text style={styles.heroMetricLabel}>Available cash</Text>
+              <Text style={styles.heroMetricValue}>{formatMoney(balance)}</Text>
+            </View>
+            <View>
+              <Text style={styles.heroMetricLabel}>In your assets</Text>
+              <Text style={styles.heroMetricValue}>{formatMoney(investedValue)}</Text>
+            </View>
+          </View>
+          <TouchableOpacity style={styles.heroButton} onPress={() => router.push('/portfolio')} activeOpacity={0.8}>
+            <Text style={styles.heroButtonText}>See your assets  →</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <View style={[styles.marketPreviewCard, isSmallScreen && styles.marketPreviewCardSmall]}>
-        <Text style={[styles.marketPreviewTitle, isSmallScreen && styles.marketPreviewTitleSmall]}>
-          Market Snapshot
-        </Text>
-        <Text style={[styles.marketPreviewSubtitle, isSmallScreen && styles.marketPreviewSubtitleSmall]}>
-          {topGainers[0] && typeof topGainers[0].change === 'number' &&
-           topVolume[0] && typeof topVolume[0].volume24h === 'number'
-            ? `${topGainers[0].name} ${topGainers[0].change >= 0 ? '▲' : '▼'} ${Math.abs(topGainers[0].change).toFixed(1)}% · ${topVolume[0].name} vol $${topVolume[0].volume24h.toLocaleString()}`
-            : '📉 Market data loading...'}
-        </Text>
+      <View style={styles.section}>
+        <View style={styles.sectionHeading}>
+          <View>
+            <Text style={styles.sectionTitle}>Your progress</Text>
+            <Text style={styles.sectionCaption}>Small steps build a thriving empire.</Text>
+          </View>
+        </View>
+        <View style={styles.statsRow}>
+          <View style={styles.statCard}>
+            <Text style={styles.statEmoji}>💰</Text>
+            <Text style={styles.statLabel}>Available cash</Text>
+            <Text style={styles.statValue}>{formatMoney(balance)}</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={styles.statEmoji}>🌱</Text>
+            <Text style={styles.statLabel}>Assets owned</Text>
+            <Text style={styles.statValue}>{Object.keys(portfolio).length}</Text>
+          </View>
+          <View style={styles.statCard}>
+            <Text style={styles.statEmoji}>🤝</Text>
+            <Text style={styles.statLabel}>Trades made</Text>
+            <Text style={styles.statValue}>{playerStats.totalTrades}</Text>
+          </View>
+        </View>
       </View>
 
-      <View style={[styles.section, isSmallScreen && styles.sectionSmall]}>
-        <Text style={[styles.sectionTitle, isSmallScreen && styles.sectionTitleSmall]}>📢 News & Events</Text>
-        <Text style={[styles.marketPreviewSubtitle, isSmallScreen && styles.marketPreviewSubtitleSmall]}>
-          {latestNews}
-        </Text>
+      <View style={styles.section}>
+        <View style={styles.sectionHeading}>
+          <View>
+            <Text style={styles.sectionTitle}>Market whispers</Text>
+            <Text style={styles.sectionCaption}>News can nudge the market. Stay curious.</Text>
+          </View>
+        </View>
+        <TouchableOpacity style={styles.newsCard} onPress={() => router.push('/market')} activeOpacity={0.8}>
+          <Text style={styles.newsEmoji}>📰</Text>
+          <View style={styles.newsCopy}>
+            <Text style={styles.newsLabel}>LATEST UPDATE</Text>
+            <Text style={styles.newsHeadline} numberOfLines={2}>
+              {latestNews?.headline ?? 'No fresh headlines yet. Check back soon for market updates.'}
+            </Text>
+          </View>
+          <Text style={styles.newsArrow}>›</Text>
+        </TouchableOpacity>
       </View>
 
-      <View style={[styles.section, isSmallScreen && styles.sectionSmall]}>
-        <Text style={[styles.sectionTitle, isSmallScreen && styles.sectionTitleSmall]}>Quick Actions</Text>
-        <View style={[styles.buttonsGrid, isSmallScreen && styles.buttonsGridSmall]}>
-          <DashboardButton
-            icon={LineChart}
-            label="💹 View Markets"
-            onPress={() => router.push('/market')}
-          />
-          <DashboardButton
-            icon={Users}
-            label="👛 Portfolio"
-            onPress={() => router.push('/portfolio')}
-          />
+      <View style={styles.section}>
+        <View style={styles.sectionHeading}>
+          <View>
+            <Text style={styles.sectionTitle}>Trending now</Text>
+            <Text style={styles.sectionCaption}>A few lively corners of the market.</Text>
+          </View>
+          <TouchableOpacity onPress={() => router.push('/market')} activeOpacity={0.75}>
+            <Text style={{ color: Colors.primary[600], fontSize: 13, fontWeight: '800' }}>See all</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.trendGrid}>
+          {trending.map((item) => (
+            <View key={item.name} style={styles.trendCard}>
+              <View style={styles.trendHeader}>
+                <Text style={styles.trendName}>{item.emoji} {item.name}</Text>
+                <Text style={[
+                  styles.trendChange,
+                  { color: item.change >= 0 ? Colors.success[600] : Colors.error[600] },
+                ]}>
+                  {item.change >= 0 ? '+' : ''}{item.change.toFixed(2)}%
+                </Text>
+              </View>
+              <Text style={styles.trendPrice}>{formatMoney(item.price)}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeading}>
+          <View>
+            <Text style={styles.sectionTitle}>What would you like to do?</Text>
+            <Text style={styles.sectionCaption}>Pick your next little adventure.</Text>
+          </View>
+        </View>
+        <View style={styles.actionGrid}>
+          {actions.map((action) => (
+            <TouchableOpacity
+              key={action.title}
+              style={styles.actionCard}
+              onPress={() => router.push(action.route)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.actionEmoji}>{action.emoji}</Text>
+              <Text style={styles.actionLabel}>{action.title}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
     </ScrollView>
   );
 }
-
-const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
-  content: { padding: Layout.spacing.lg, paddingBottom: Layout.spacing.xxl },
-  loadingText: { padding: 20, fontSize: 16, textAlign: 'center', color: Colors.neutral[600] },
-  loadingTextSmall: { fontSize: 14, padding: 16 },
-  header: { marginBottom: Layout.spacing.xl, marginTop: Layout.spacing.xl },
-  headerSmall: { marginBottom: Layout.spacing.lg, marginTop: Layout.spacing.lg },
-  title: { fontFamily: 'Nunito-Bold', fontSize: 32, color: Colors.primary[700], marginBottom: Layout.spacing.xs },
-  titleSmall: { fontSize: 24 },
-  subtitle: { fontFamily: 'Nunito-Regular', fontSize: 18, color: Colors.neutral[600] },
-  subtitleSmall: { fontSize: 14 },
-  statsContainer: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: Layout.spacing.xl, gap: Layout.spacing.md, flexWrap: 'wrap' },
-  statsContainerSmall: { marginBottom: Layout.spacing.lg, gap: Layout.spacing.sm },
-  statCard: { flex: 1, backgroundColor: Colors.card, borderRadius: Layout.borderRadius.md, padding: Layout.spacing.md, alignItems: 'center', ...Layout.shadows.small, minWidth: 100 },
-  statCardSmall: { padding: Layout.spacing.sm, minWidth: 80 },
-  statLabel: { fontFamily: 'Nunito-Regular', fontSize: 13, color: Colors.neutral[600], marginBottom: Layout.spacing.xs, textAlign: 'center' },
-  statLabelSmall: { fontSize: 11 },
-  statValue: { fontFamily: 'Nunito-Bold', fontSize: 16, color: Colors.primary[700], textAlign: 'center' },
-  statValueSmall: { fontSize: 14 },
-  cardRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: Layout.spacing.lg, gap: Layout.spacing.md, flexWrap: 'wrap', rowGap: Layout.spacing.md },
-  cardRowSmall: { marginBottom: Layout.spacing.md, gap: Layout.spacing.sm, rowGap: Layout.spacing.sm },
-  marketPreviewCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.md, padding: Layout.spacing.md, marginBottom: Layout.spacing.xl, ...Layout.shadows.small },
-  marketPreviewCardSmall: { padding: Layout.spacing.sm, marginBottom: Layout.spacing.lg },
-  marketPreviewTitle: { fontFamily: 'Nunito-Bold', fontSize: 16, color: Colors.primary[700], marginBottom: Layout.spacing.xs },
-  marketPreviewTitleSmall: { fontSize: 14 },
-  marketPreviewSubtitle: { fontFamily: 'Nunito-Regular', fontSize: 14, color: Colors.neutral[600] },
-  marketPreviewSubtitleSmall: { fontSize: 12 },
-  section: { marginBottom: Layout.spacing.xl },
-  sectionSmall: { marginBottom: Layout.spacing.lg },
-  sectionTitle: { fontFamily: 'Nunito-Bold', fontSize: 20, color: Colors.primary[700], marginBottom: Layout.spacing.md },
-  sectionTitleSmall: { fontSize: 16, marginBottom: Layout.spacing.sm },
-  buttonsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Layout.spacing.md },
-  buttonsGridSmall: { gap: Layout.spacing.sm },
-});

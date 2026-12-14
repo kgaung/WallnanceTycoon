@@ -1,268 +1,281 @@
-import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ScrollView, StyleSheet, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Text from '@/src/components/LocalizedText';
-import { Calendar, Clock, TrendingUp, Gift, Zap, Target } from 'lucide-react-native';
+import {
+  Calendar,
+  CheckCircle,
+  Clock,
+  Coins,
+  Gift,
+  Target,
+  TrendingUp,
+  Zap,
+} from 'lucide-react-native';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { useGameEvents } from '@/src/hooks/useGameEvents';
 import { useLearningSystem } from '@/src/hooks/useLearningSystem';
-import { GameEvent, DailyChallenge } from '@/src/types/game';
+import { DailyChallenge, GameEvent } from '@/src/types/game';
+
+type EventsTab = 'active' | 'upcoming' | 'challenges';
+
+const formatDuration = (milliseconds: number): string => {
+  if (milliseconds <= 0) return 'Ended';
+
+  const totalMinutes = Math.floor(milliseconds / 60_000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${Math.max(minutes, 1)}m`;
+};
+
+const getEventAccent = (type: GameEvent['type'], colors: typeof BaseColors) => {
+  switch (type) {
+    case 'market_crash':
+      return colors.error[500];
+    case 'bull_run':
+      return colors.success[500];
+    case 'special_offer':
+      return colors.accent[500];
+    case 'challenge':
+      return colors.warning[500];
+    default:
+      return colors.primary[500];
+  }
+};
 
 export default function EventsScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
-  
-  const { events, activeEvents, getEventMultiplier, getBonusRewardMultiplier } = useGameEvents();
-  const { dailyChallenges } = useLearningSystem();
-  const completedChallenges = dailyChallenges.filter((c) => c.completed);
-  
-  const [selectedTab, setSelectedTab] = useState<'active' | 'upcoming' | 'challenges'>('active');
+  const { events, activeEvents } = useGameEvents();
+  const { dailyChallenges, isLoading } = useLearningSystem();
+  const [selectedTab, setSelectedTab] = useState<EventsTab>('active');
+  const [now, setNow] = useState(Date.now());
 
-  const formatTimeRemaining = (endTime: Date) => {
-    const now = new Date();
-    const diff = endTime.getTime() - now.getTime();
-    
-    if (diff <= 0) return 'Expired';
-    
-    const hours = Math.floor(diff / (1000 * 60 * 60));
-    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    
-    if (hours > 24) {
-      const days = Math.floor(hours / 24);
-      return `${days}d ${hours % 24}h`;
-    }
-    
-    return `${hours}h ${minutes}m`;
-  };
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const getEventTypeIcon = (type: GameEvent['type']) => {
-    switch (type) {
-      case 'market_crash': return '📉';
-      case 'bull_run': return '🚀';
-      case 'news_event': return '📰';
-      case 'special_offer': return '🎁';
-      case 'challenge': return '🎯';
-      default: return '⭐';
-    }
-  };
+  const upcomingEvents = events.filter(
+    (event) => !event.isActive && event.startTime.getTime() > now
+  );
+  const completedChallenges = dailyChallenges.filter((challenge) => challenge.completed).length;
+  const challengeProgress = dailyChallenges.length > 0
+    ? Math.round((completedChallenges / dailyChallenges.length) * 100)
+    : 0;
 
-  const getEventTypeColor = (type: GameEvent['type']) => {
-    switch (type) {
-      case 'market_crash': return Colors.error[500];
-      case 'bull_run': return Colors.success[500];
-      case 'news_event': return Colors.primary[500];
-      case 'special_offer': return Colors.accent[500];
-      case 'challenge': return Colors.warning[500];
-      default: return Colors.neutral[500];
-    }
-  };
+  const EventCard = ({ event, upcoming = false }: { event: GameEvent; upcoming?: boolean }) => {
+    const accent = getEventAccent(event.type, Colors);
+    const timeLabel = upcoming
+      ? `Starts in ${formatDuration(event.startTime.getTime() - now)}`
+      : `${formatDuration(event.endTime.getTime() - now)} left`;
+    const effects = [
+      ...(event.effects.coinMultipliers
+        ? Object.entries(event.effects.coinMultipliers).map(
+            ([name, multiplier]) => `${name} ${multiplier < 1 ? 'discount' : 'boost'}`
+          )
+        : []),
+      ...(event.effects.tradingFeeDiscount
+        ? [`${Math.round(event.effects.tradingFeeDiscount * 100)}% lower fees`]
+        : []),
+      ...(event.effects.bonusRewards
+        ? [`${event.effects.bonusRewards}x reward points`]
+        : []),
+    ];
 
-  const EventCard = ({ event }: { event: GameEvent }) => (
-    <View style={[styles.eventCard, isSmallScreen && styles.eventCardSmall]}>
-      <View style={styles.eventHeader}>
-        <View style={styles.eventTitleRow}>
-          <Text style={[styles.eventIcon, isSmallScreen && styles.eventIconSmall]}>
-            {getEventTypeIcon(event.type)}
-          </Text>
-          <View style={styles.eventTitleContainer}>
-            <Text style={[styles.eventTitle, isSmallScreen && styles.eventTitleSmall]}>
-              {event.title}
-            </Text>
-            <View style={[
-              styles.eventTypeBadge,
-              { backgroundColor: getEventTypeColor(event.type) },
-              isSmallScreen && styles.eventTypeBadgeSmall
-            ]}>
-              <Text style={[styles.eventTypeText, isSmallScreen && styles.eventTypeTextSmall]}>
-                {event.type.replace('_', ' ').toUpperCase()}
+    return (
+      <View style={[styles.eventCard, isSmallScreen && styles.eventCardSmall]}>
+        <View style={[styles.eventAccent, { backgroundColor: accent }]} />
+        <View style={styles.eventCardContent}>
+          <View style={styles.eventTopline}>
+            <View style={styles.eventTypePill}>
+              <Text style={[styles.eventTypeText, { color: accent }]}>
+                {upcoming ? 'UP NEXT' : 'LIVE EVENT'}
               </Text>
             </View>
+            <View style={styles.eventTimer}>
+              <Clock size={14} color={Colors.neutral[500]} />
+              <Text style={styles.eventTimerText}>{timeLabel}</Text>
+            </View>
           </View>
-        </View>
-        <View style={styles.eventTimeContainer}>
-          <Clock size={isSmallScreen ? 14 : 16} color={Colors.neutral[500]} />
-          <Text style={[styles.eventTime, isSmallScreen && styles.eventTimeSmall]}>
-            {formatTimeRemaining(event.endTime)}
-          </Text>
-        </View>
-      </View>
-      
-      <Text style={[styles.eventDescription, isSmallScreen && styles.eventDescriptionSmall]}>
-        {event.description}
-      </Text>
-      
-      {/* Event Effects */}
-      <View style={[styles.effectsContainer, isSmallScreen && styles.effectsContainerSmall]}>
-        {event.effects.coinMultipliers && (
-          <View style={styles.effectItem}>
-            <TrendingUp size={isSmallScreen ? 14 : 16} color={Colors.primary[500]} />
-            <Text style={[styles.effectText, isSmallScreen && styles.effectTextSmall]}>
-              Coin multipliers active
-            </Text>
-          </View>
-        )}
-        {event.effects.tradingFeeDiscount && (
-          <View style={styles.effectItem}>
-            <Gift size={isSmallScreen ? 14 : 16} color={Colors.success[500]} />
-            <Text style={[styles.effectText, isSmallScreen && styles.effectTextSmall]}>
-              {Math.round(event.effects.tradingFeeDiscount * 100)}% fee discount
-            </Text>
-          </View>
-        )}
-        {event.effects.bonusRewards && (
-          <View style={styles.effectItem}>
-            <Zap size={isSmallScreen ? 14 : 16} color={Colors.warning[500]} />
-            <Text style={[styles.effectText, isSmallScreen && styles.effectTextSmall]}>
-              {event.effects.bonusRewards}x bonus rewards
-            </Text>
-          </View>
-        )}
-      </View>
-    </View>
-  );
 
-  const ChallengeCard = ({ challenge }: { challenge: DailyChallenge }) => (
-    <View style={[
-      styles.challengeCard,
-      challenge.completed && styles.challengeCardCompleted,
-      isSmallScreen && styles.challengeCardSmall
-    ]}>
-      <View style={styles.challengeHeader}>
-        <Text style={[styles.challengeEmoji, isSmallScreen && styles.challengeEmojiSmall]}>
-          {challenge.emoji}
-        </Text>
-        <View style={styles.challengeInfo}>
-          <Text style={[styles.challengeTitle, isSmallScreen && styles.challengeTitleSmall]}>
-            {challenge.title}
-          </Text>
-          <Text style={[styles.challengeDescription, isSmallScreen && styles.challengeDescriptionSmall]}>
-            {challenge.description}
-          </Text>
-        </View>
-        {challenge.completed && (
-          <View style={[styles.completedBadge, isSmallScreen && styles.completedBadgeSmall]}>
-            <Text style={[styles.completedText, isSmallScreen && styles.completedTextSmall]}>✓</Text>
+          <View style={styles.eventTitleRow}>
+            <Text style={styles.eventEmoji}>{event.emoji}</Text>
+            <View style={styles.eventTitleBlock}>
+              <Text style={styles.eventTitle}>{event.title}</Text>
+              <Text style={styles.eventDescription}>{event.description}</Text>
+            </View>
           </View>
-        )}
-      </View>
-      
-      {/* Progress Bar */}
-      <View style={[styles.progressContainer, isSmallScreen && styles.progressContainerSmall]}>
-        <View style={[styles.progressBar, isSmallScreen && styles.progressBarSmall]}>
-          <View 
-            style={[
-              styles.progressFill,
-              { width: `${Math.min((challenge.progress / challenge.target) * 100, 100)}%` }
-            ]} 
-          />
-        </View>
-        <Text style={[styles.progressText, isSmallScreen && styles.progressTextSmall]}>
-          {challenge.progress}/{challenge.target}
-        </Text>
-      </View>
-      
-      {/* Rewards */}
-      <View style={[styles.rewardContainer, isSmallScreen && styles.rewardContainerSmall]}>
-        <Text style={[styles.rewardText, isSmallScreen && styles.rewardTextSmall]}>
-          Reward: {challenge.reward.points} points, ${challenge.reward.coins.toLocaleString()}
-          {challenge.reward.multiplier && ` (${challenge.reward.multiplier}x multiplier)`}
-        </Text>
-      </View>
-    </View>
-  );
 
-  const upcomingEvents = events.filter(event => !event.isActive && new Date() < event.startTime);
+          {effects.length > 0 && (
+            <View style={styles.eventEffects}>
+              {effects.map((effect) => (
+                <View key={effect} style={styles.effectPill}>
+                  <Zap size={12} color={accent} />
+                  <Text style={styles.effectText}>{effect}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  const ChallengeCard = ({ challenge }: { challenge: DailyChallenge }) => {
+    const progress = challenge.target > 0
+      ? Math.min(challenge.progress / challenge.target, 1)
+      : 0;
+    const pointsReward = Math.floor(
+      challenge.reward.points * (challenge.reward.multiplier ?? 1)
+    );
+    const coinsReward = Math.floor(
+      challenge.reward.coins * (challenge.reward.multiplier ?? 1)
+    );
+
+    return (
+      <View style={[
+        styles.challengeCard,
+        challenge.completed && styles.challengeCardCompleted,
+        isSmallScreen && styles.challengeCardSmall,
+      ]}>
+        <View style={styles.challengeTopline}>
+          <View style={styles.challengeIconWrap}>
+            <Text style={styles.challengeEmoji}>{challenge.emoji}</Text>
+          </View>
+          <View style={styles.challengeTitleBlock}>
+            <Text style={styles.challengeTitle}>{challenge.title}</Text>
+            <Text style={styles.challengeDescription}>{challenge.description}</Text>
+          </View>
+          {challenge.completed ? (
+            <View style={styles.completeBadge}>
+              <CheckCircle size={16} color={Colors.success[600]} />
+              <Text style={styles.completeBadgeText}>DONE</Text>
+            </View>
+          ) : (
+            <Text style={styles.challengeProgressText}>
+              {challenge.progress}/{challenge.target}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.challengeProgressTrack}>
+          <View style={[styles.challengeProgressFill, { width: `${progress * 100}%` }]} />
+        </View>
+
+        <View style={styles.challengeFooter}>
+          <View style={styles.challengeRewards}>
+            <View style={styles.rewardChip}>
+              <Text style={styles.rewardStar}>★</Text>
+              <Text style={styles.rewardChipText}>{pointsReward.toLocaleString()} pts</Text>
+            </View>
+            <View style={styles.rewardChip}>
+              <Coins size={13} color={Colors.warning[600]} />
+              <Text style={styles.rewardChipText}>{coinsReward.toLocaleString()}</Text>
+            </View>
+          </View>
+          <Text style={[
+            styles.challengeStatus,
+            challenge.completed && styles.challengeStatusCompleted,
+          ]}>
+            {challenge.completed ? 'Reward earned' : 'In progress'}
+          </Text>
+        </View>
+      </View>
+    );
+  };
+
+  const tabs: { id: EventsTab; label: string; count: number; Icon: typeof Zap }[] = [
+    { id: 'active', label: 'Live', count: activeEvents.length, Icon: Zap },
+    { id: 'upcoming', label: 'Upcoming', count: upcomingEvents.length, Icon: Calendar },
+    { id: 'challenges', label: 'Challenges', count: dailyChallenges.length, Icon: Target },
+  ];
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.contentContainer}>
-        {/* Header */}
-        <View style={[styles.header, isSmallScreen && styles.headerSmall]}>
-          <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>Events & Challenges</Text>
-          <Text style={[styles.subtitle, isSmallScreen && styles.subtitleSmall]}>
-            Participate in special events and daily challenges
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.pageHeader, isSmallScreen && styles.pageHeaderSmall]}>
+          <View style={styles.headerEyebrow}>
+            <TrendingUp size={14} color={Colors.primary[600]} />
+            <Text style={styles.eyebrowText}>TYCOON LEAGUE</Text>
+          </View>
+          <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>
+            Events & Challenges
           </Text>
+          <Text style={styles.subtitle}>
+            Trade the market. Complete your missions. Build your empire.
+          </Text>
+
+          <View style={styles.seasonStats}>
+            <View style={styles.seasonStat}>
+              <Text style={styles.seasonStatValue}>{activeEvents.length}</Text>
+              <Text style={styles.seasonStatLabel}>Live events</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.seasonStat}>
+              <Text style={styles.seasonStatValue}>{completedChallenges}/{dailyChallenges.length}</Text>
+              <Text style={styles.seasonStatLabel}>Missions done</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.seasonStat}>
+              <Text style={styles.seasonStatValue}>{challengeProgress}%</Text>
+              <Text style={styles.seasonStatLabel}>Daily progress</Text>
+            </View>
+          </View>
         </View>
 
-        {/* Tab Navigation */}
-        <View style={[styles.tabContainer, isSmallScreen && styles.tabContainerSmall]}>
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              selectedTab === 'active' && styles.activeTab,
-              isSmallScreen && styles.tabSmall
-            ]}
-            onPress={() => setSelectedTab('active')}
-          >
-            <Zap size={isSmallScreen ? 16 : 20} color={
-              selectedTab === 'active' ? Colors.primary[600] : Colors.neutral[400]
-            } />
-            <Text style={[
-              styles.tabText,
-              selectedTab === 'active' && styles.activeTabText,
-              isSmallScreen && styles.tabTextSmall
-            ]}>
-              Active ({activeEvents.length})
-            </Text>
-          </TouchableOpacity>
-          
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              selectedTab === 'upcoming' && styles.activeTab,
-              isSmallScreen && styles.tabSmall
-            ]}
-            onPress={() => setSelectedTab('upcoming')}
-          >
-            <Calendar size={isSmallScreen ? 16 : 20} color={
-              selectedTab === 'upcoming' ? Colors.primary[600] : Colors.neutral[400]
-            } />
-            <Text style={[
-              styles.tabText,
-              selectedTab === 'upcoming' && styles.activeTabText,
-              isSmallScreen && styles.tabTextSmall
-            ]}>
-              Upcoming ({upcomingEvents.length})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.tab,
-              selectedTab === 'challenges' && styles.activeTab,
-              isSmallScreen && styles.tabSmall
-            ]}
-            onPress={() => setSelectedTab('challenges')}
-          >
-            <Target size={isSmallScreen ? 16 : 20} color={
-              selectedTab === 'challenges' ? Colors.primary[600] : Colors.neutral[400]
-            } />
-            <Text style={[
-              styles.tabText,
-              selectedTab === 'challenges' && styles.activeTabText,
-              isSmallScreen && styles.tabTextSmall
-            ]}>
-              Daily ({completedChallenges.length}/{dailyChallenges.length})
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Content */}
-        {selectedTab === 'active' && (
-          <View style={styles.tabContent}>
-            {activeEvents.length > 0 ? (
-              activeEvents.map(event => (
-                <EventCard key={event.id} event={event} />
-              ))
-            ) : (
-              <View style={[styles.emptyState, isSmallScreen && styles.emptyStateSmall]}>
-                <Text style={[styles.emptyStateText, isSmallScreen && styles.emptyStateTextSmall]}>
-                  No active events right now
+        <View style={styles.tabBar}>
+          {tabs.map(({ id, label, count, Icon }) => {
+            const selected = selectedTab === id;
+            return (
+              <TouchableOpacity
+                key={id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                style={[styles.tab, selected && styles.tabSelected]}
+                onPress={() => setSelectedTab(id)}
+              >
+                <Icon size={16} color={selected ? Colors.primary[600] : Colors.neutral[500]} />
+                <Text style={[styles.tabLabel, selected && styles.tabLabelSelected]}>
+                  {label}
                 </Text>
-                <Text style={[styles.emptyStateSubtext, isSmallScreen && styles.emptyStateSubtextSmall]}>
-                  Check back later for new events!
+                <Text style={[styles.tabCount, selected && styles.tabCountSelected]}>
+                  {count}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {selectedTab === 'active' && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionHeadingIcon}>
+                <Zap size={17} color={Colors.warning[600]} />
+              </View>
+              <View>
+                <Text style={styles.sectionTitle}>Live on the market</Text>
+                <Text style={styles.sectionSubtitle}>Active boosts affect your trades now</Text>
+              </View>
+            </View>
+            {activeEvents.length > 0 ? (
+              activeEvents.map((event) => <EventCard key={event.id} event={event} />)
+            ) : (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyEmoji}>🌙</Text>
+                <Text style={styles.emptyTitle}>The market is quiet</Text>
+                <Text style={styles.emptyDescription}>
+                  No live events right now. Check the upcoming board for the next opportunity.
                 </Text>
               </View>
             )}
@@ -270,18 +283,26 @@ export default function EventsScreen() {
         )}
 
         {selectedTab === 'upcoming' && (
-          <View style={styles.tabContent}>
+          <View style={styles.section}>
+            <View style={styles.sectionHeading}>
+              <View style={styles.sectionHeadingIcon}>
+                <Calendar size={17} color={Colors.primary[600]} />
+              </View>
+              <View>
+                <Text style={styles.sectionTitle}>Coming up</Text>
+                <Text style={styles.sectionSubtitle}>Plan your next move before the event starts</Text>
+              </View>
+            </View>
             {upcomingEvents.length > 0 ? (
-              upcomingEvents.map(event => (
-                <EventCard key={event.id} event={event} />
-              ))
+              upcomingEvents
+                .sort((a, b) => a.startTime.getTime() - b.startTime.getTime())
+                .map((event) => <EventCard key={event.id} event={event} upcoming />)
             ) : (
-              <View style={[styles.emptyState, isSmallScreen && styles.emptyStateSmall]}>
-                <Text style={[styles.emptyStateText, isSmallScreen && styles.emptyStateTextSmall]}>
-                  No upcoming events scheduled
-                </Text>
-                <Text style={[styles.emptyStateSubtext, isSmallScreen && styles.emptyStateSubtextSmall]}>
-                  New events are added regularly!
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyEmoji}>📅</Text>
+                <Text style={styles.emptyTitle}>No events scheduled</Text>
+                <Text style={styles.emptyDescription}>
+                  The event board will refresh when the current schedule wraps up.
                 </Text>
               </View>
             )}
@@ -289,16 +310,31 @@ export default function EventsScreen() {
         )}
 
         {selectedTab === 'challenges' && (
-          <View style={styles.tabContent}>
-            <View style={[styles.challengeStats, isSmallScreen && styles.challengeStatsSmall]}>
-              <Text style={[styles.challengeStatsText, isSmallScreen && styles.challengeStatsTextSmall]}>
-                Today's Progress: {completedChallenges.length}/{dailyChallenges.length} completed
-              </Text>
+          <View style={styles.section}>
+            <View style={styles.challengeHero}>
+              <View style={styles.challengeHeroIcon}>
+                <Target size={22} color={Colors.warning[600]} />
+              </View>
+              <View style={styles.challengeHeroCopy}>
+                <Text style={styles.challengeHeroTitle}>Daily mission board</Text>
+                <Text style={styles.challengeHeroSubtitle}>
+                  {isLoading
+                    ? 'Loading your progress…'
+                    : `${completedChallenges} of ${dailyChallenges.length} missions complete`}
+                </Text>
+              </View>
+              <Gift size={22} color={Colors.primary[500]} />
             </View>
-            
-            {dailyChallenges.map(challenge => (
-              <ChallengeCard key={challenge.id} challenge={challenge} />
-            ))}
+            {dailyChallenges.length > 0 ? (
+              dailyChallenges.map((challenge) => (
+                <ChallengeCard key={challenge.id} challenge={challenge} />
+              ))
+            ) : (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyTitle}>Missions are loading</Text>
+                <Text style={styles.emptyDescription}>Your daily objectives will appear shortly.</Text>
+              </View>
+            )}
           </View>
         )}
       </ScrollView>
@@ -307,350 +343,260 @@ export default function EventsScreen() {
 }
 
 const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  scrollView: {
-    flex: 1,
-  },
+  container: { flex: 1, backgroundColor: Colors.background },
+  scrollView: { flex: 1 },
   contentContainer: {
+    width: '100%',
+    maxWidth: 1120,
+    alignSelf: 'center',
     padding: Layout.spacing.lg,
     paddingBottom: Layout.spacing.xxl,
   },
-  header: {
-    marginBottom: Layout.spacing.xl,
-    marginTop: Layout.spacing.xl,
-  },
-  headerSmall: {
+  pageHeader: {
+    marginTop: Layout.spacing.md,
     marginBottom: Layout.spacing.lg,
-    marginTop: Layout.spacing.lg,
+    padding: Layout.spacing.lg,
+    borderRadius: Layout.borderRadius.lg,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Layout.shadows.medium,
   },
-  title: {
+  pageHeaderSmall: { padding: Layout.spacing.md, marginTop: Layout.spacing.sm },
+  headerEyebrow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  eyebrowText: {
     fontFamily: 'Nunito-Bold',
-    fontSize: 32,
-    color: Colors.primary[700],
-    marginBottom: Layout.spacing.xs,
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: Colors.primary[600],
   },
-  titleSmall: {
-    fontSize: 24,
-  },
+  title: { fontFamily: 'Nunito-Bold', fontSize: 30, color: Colors.text },
+  titleSmall: { fontSize: 24 },
   subtitle: {
+    marginTop: 4,
     fontFamily: 'Nunito-Regular',
-    fontSize: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: Colors.neutral[600],
   },
-  subtitleSmall: {
-    fontSize: 14,
-  },
-  tabContainer: {
+  seasonStats: {
     flexDirection: 'row',
-    backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.lg,
-    padding: 4,
-    marginBottom: Layout.spacing.lg,
-    ...Layout.shadows.small,
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginTop: Layout.spacing.lg,
+    paddingVertical: Layout.spacing.md,
+    borderRadius: Layout.borderRadius.md,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
-  tabContainerSmall: {
-    marginBottom: Layout.spacing.md,
+  seasonStat: { flex: 1, alignItems: 'center' },
+  seasonStatValue: { fontFamily: 'Nunito-Bold', fontSize: 18, color: Colors.text },
+  seasonStatLabel: { marginTop: 2, fontFamily: 'Nunito-Regular', fontSize: 10, color: Colors.neutral[500] },
+  statDivider: { width: 1, height: 28, backgroundColor: Colors.border },
+  tabBar: {
+    flexDirection: 'row',
+    gap: 5,
+    padding: 5,
+    marginBottom: Layout.spacing.lg,
+    borderRadius: Layout.borderRadius.lg,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   tab: {
     flex: 1,
+    minHeight: 42,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 12,
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 5,
     borderRadius: Layout.borderRadius.md,
   },
-  tabSmall: {
-    paddingVertical: 8,
-    gap: 2,
-  },
-  activeTab: {
-    backgroundColor: Colors.primary[50],
-  },
-  tabText: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 12,
-    color: Colors.neutral[400],
-  },
-  tabTextSmall: {
-    fontSize: 10,
-  },
-  activeTabText: {
-    color: Colors.primary[600],
-  },
-  tabContent: {
-    flex: 1,
-  },
-  eventCard: {
-    backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.lg,
-    padding: Layout.spacing.lg,
-    marginBottom: Layout.spacing.md,
-    ...Layout.shadows.medium,
-  },
-  eventCardSmall: {
-    padding: Layout.spacing.md,
-    marginBottom: Layout.spacing.sm,
-  },
-  eventHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: Layout.spacing.md,
-  },
-  eventTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  eventIcon: {
-    fontSize: 24,
-    marginRight: Layout.spacing.sm,
-  },
-  eventIconSmall: {
-    fontSize: 20,
-  },
-  eventTitleContainer: {
-    flex: 1,
-  },
-  eventTitle: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 18,
-    color: Colors.neutral[800],
-    marginBottom: 4,
-  },
-  eventTitleSmall: {
-    fontSize: 16,
-  },
-  eventTypeBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-    alignSelf: 'flex-start',
-  },
-  eventTypeBadgeSmall: {
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-  },
-  eventTypeText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 10,
-    color: Colors.card,
-  },
-  eventTypeTextSmall: {
-    fontSize: 8,
-  },
-  eventTimeContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  eventTime: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 12,
-    color: Colors.neutral[500],
-  },
-  eventTimeSmall: {
-    fontSize: 10,
-  },
-  eventDescription: {
-    fontFamily: 'Nunito-Regular',
-    fontSize: 14,
-    color: Colors.neutral[600],
-    lineHeight: 20,
-    marginBottom: Layout.spacing.md,
-  },
-  eventDescriptionSmall: {
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  effectsContainer: {
-    gap: Layout.spacing.sm,
-  },
-  effectsContainerSmall: {
-    gap: Layout.spacing.xs,
-  },
-  effectItem: {
+  tabSelected: { backgroundColor: Colors.primary[50] },
+  tabLabel: { fontFamily: 'Nunito-SemiBold', fontSize: 12, color: Colors.neutral[500] },
+  tabLabelSelected: { color: Colors.primary[700] },
+  tabCount: { fontFamily: 'Nunito-Bold', fontSize: 10, color: Colors.neutral[500] },
+  tabCountSelected: { color: Colors.primary[600] },
+  section: { gap: Layout.spacing.md },
+  sectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Layout.spacing.sm,
-  },
-  effectText: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 12,
-    color: Colors.neutral[700],
-  },
-  effectTextSmall: {
-    fontSize: 10,
-  },
-  challengeCard: {
-    backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.lg,
-    padding: Layout.spacing.lg,
-    marginBottom: Layout.spacing.md,
-    ...Layout.shadows.small,
-  },
-  challengeCardSmall: {
-    padding: Layout.spacing.md,
-    marginBottom: Layout.spacing.sm,
-  },
-  challengeCardCompleted: {
-    backgroundColor: Colors.success[50],
-    borderColor: Colors.success[200],
-    borderWidth: 1,
-  },
-  challengeHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: Layout.spacing.md,
-  },
-  challengeEmoji: {
-    fontSize: 32,
-    marginRight: Layout.spacing.md,
-  },
-  challengeEmojiSmall: {
-    fontSize: 24,
-    marginRight: Layout.spacing.sm,
-  },
-  challengeInfo: {
-    flex: 1,
-  },
-  challengeTitle: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 16,
-    color: Colors.neutral[800],
     marginBottom: 2,
   },
-  challengeTitleSmall: {
-    fontSize: 14,
-  },
-  challengeDescription: {
-    fontFamily: 'Nunito-Regular',
-    fontSize: 14,
-    color: Colors.neutral[600],
-  },
-  challengeDescriptionSmall: {
-    fontSize: 12,
-  },
-  completedBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.success[500],
+  sectionHeadingIcon: {
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  completedBadgeSmall: {
-    width: 24,
-    height: 24,
     borderRadius: 12,
+    backgroundColor: Colors.primary[50],
   },
-  completedText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 16,
-    color: Colors.card,
-  },
-  completedTextSmall: {
-    fontSize: 12,
-  },
-  progressContainer: {
+  sectionTitle: { fontFamily: 'Nunito-Bold', fontSize: 18, color: Colors.text },
+  sectionSubtitle: { marginTop: 1, fontFamily: 'Nunito-Regular', fontSize: 11, color: Colors.neutral[500] },
+  eventCard: {
     flexDirection: 'row',
+    overflow: 'hidden',
+    borderRadius: Layout.borderRadius.lg,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Layout.shadows.small,
+  },
+  eventCardSmall: { borderRadius: Layout.borderRadius.md },
+  eventAccent: { width: 5 },
+  eventCardContent: { flex: 1, padding: Layout.spacing.lg },
+  eventTopline: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: Layout.spacing.sm,
-    marginBottom: Layout.spacing.sm,
-  },
-  progressContainerSmall: {
-    gap: Layout.spacing.xs,
-    marginBottom: Layout.spacing.xs,
-  },
-  progressBar: {
-    flex: 1,
-    height: 8,
-    backgroundColor: Colors.neutral[200],
-    borderRadius: 4,
-  },
-  progressBarSmall: {
-    height: 6,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Colors.primary[500],
-    borderRadius: 4,
-  },
-  progressText: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 12,
-    color: Colors.neutral[600],
-    minWidth: 40,
-  },
-  progressTextSmall: {
-    fontSize: 10,
-    minWidth: 30,
-  },
-  rewardContainer: {
-    backgroundColor: Colors.primary[50],
-    borderRadius: Layout.borderRadius.sm,
-    padding: Layout.spacing.sm,
-  },
-  rewardContainerSmall: {
-    padding: Layout.spacing.xs,
-  },
-  rewardText: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 12,
-    color: Colors.primary[700],
-  },
-  rewardTextSmall: {
-    fontSize: 10,
-  },
-  challengeStats: {
-    backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.md,
-    padding: Layout.spacing.md,
-    marginBottom: Layout.spacing.lg,
-    ...Layout.shadows.small,
-  },
-  challengeStatsSmall: {
-    padding: Layout.spacing.sm,
     marginBottom: Layout.spacing.md,
   },
-  challengeStatsText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 16,
-    color: Colors.primary[700],
-    textAlign: 'center',
+  eventTypePill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 20,
+    backgroundColor: Colors.background,
   },
-  challengeStatsTextSmall: {
-    fontSize: 14,
+  eventTypeText: { fontFamily: 'Nunito-Bold', fontSize: 9, letterSpacing: 0.6 },
+  eventTimer: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  eventTimerText: { fontFamily: 'Nunito-SemiBold', fontSize: 11, color: Colors.neutral[500] },
+  eventTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Layout.spacing.sm },
+  eventEmoji: { fontSize: 27 },
+  eventTitleBlock: { flex: 1 },
+  eventTitle: { fontFamily: 'Nunito-Bold', fontSize: 18, color: Colors.text },
+  eventDescription: {
+    marginTop: 4,
+    fontFamily: 'Nunito-Regular',
+    fontSize: 12,
+    lineHeight: 18,
+    color: Colors.neutral[600],
   },
-  emptyState: {
+  eventEffects: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: Layout.spacing.md },
+  effectPill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: Layout.spacing.xl,
-    backgroundColor: Colors.card,
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 18,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  effectText: { fontFamily: 'Nunito-SemiBold', fontSize: 10, color: Colors.neutral[700] },
+  challengeHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Layout.spacing.md,
+    padding: Layout.spacing.md,
+    marginBottom: Layout.spacing.xs,
     borderRadius: Layout.borderRadius.lg,
+    backgroundColor: Colors.primary[50],
+    borderWidth: 1,
+    borderColor: Colors.primary[200],
+  },
+  challengeHeroIcon: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    backgroundColor: Colors.card,
+  },
+  challengeHeroCopy: { flex: 1 },
+  challengeHeroTitle: { fontFamily: 'Nunito-Bold', fontSize: 15, color: Colors.primary[800] },
+  challengeHeroSubtitle: { marginTop: 2, fontFamily: 'Nunito-Regular', fontSize: 11, color: Colors.primary[600] },
+  challengeCard: {
+    padding: Layout.spacing.md,
+    borderRadius: Layout.borderRadius.lg,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
     ...Layout.shadows.small,
   },
-  emptyStateSmall: {
-    padding: Layout.spacing.lg,
+  challengeCardSmall: { padding: Layout.spacing.sm },
+  challengeCardCompleted: { borderColor: Colors.success[300] },
+  challengeTopline: { flexDirection: 'row', alignItems: 'center', gap: Layout.spacing.sm },
+  challengeIconWrap: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 13,
+    backgroundColor: Colors.background,
   },
-  emptyStateText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 18,
-    color: Colors.neutral[600],
-    marginBottom: Layout.spacing.xs,
-  },
-  emptyStateTextSmall: {
-    fontSize: 16,
-  },
-  emptyStateSubtext: {
+  challengeEmoji: { fontSize: 23 },
+  challengeTitleBlock: { flex: 1 },
+  challengeTitle: { fontFamily: 'Nunito-Bold', fontSize: 14, color: Colors.text },
+  challengeDescription: {
+    marginTop: 2,
     fontFamily: 'Nunito-Regular',
-    fontSize: 14,
+    fontSize: 11,
+    lineHeight: 15,
     color: Colors.neutral[500],
   },
-  emptyStateSubtextSmall: {
+  challengeProgressText: { fontFamily: 'Nunito-Bold', fontSize: 12, color: Colors.primary[600] },
+  completeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
+    borderRadius: 15,
+    backgroundColor: Colors.success[50],
+  },
+  completeBadgeText: { fontFamily: 'Nunito-Bold', fontSize: 8, color: Colors.success[700] },
+  challengeProgressTrack: {
+    height: 7,
+    overflow: 'hidden',
+    marginTop: Layout.spacing.md,
+    borderRadius: 5,
+    backgroundColor: Colors.neutral[200],
+  },
+  challengeProgressFill: { height: '100%', borderRadius: 5, backgroundColor: Colors.primary[500] },
+  challengeFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: Layout.spacing.sm,
+    marginTop: Layout.spacing.md,
+  },
+  challengeRewards: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  rewardChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 14,
+    backgroundColor: Colors.warning[50],
+  },
+  rewardStar: { fontSize: 11, color: Colors.warning[600] },
+  rewardChipText: { fontFamily: 'Nunito-Bold', fontSize: 10, color: Colors.neutral[700] },
+  challengeStatus: { fontFamily: 'Nunito-SemiBold', fontSize: 10, color: Colors.neutral[500] },
+  challengeStatusCompleted: { color: Colors.success[700] },
+  emptyCard: {
+    alignItems: 'center',
+    padding: Layout.spacing.xl,
+    borderRadius: Layout.borderRadius.lg,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  emptyEmoji: { fontSize: 32, marginBottom: Layout.spacing.sm },
+  emptyTitle: { fontFamily: 'Nunito-Bold', fontSize: 16, color: Colors.text },
+  emptyDescription: {
+    maxWidth: 340,
+    marginTop: 5,
+    textAlign: 'center',
+    fontFamily: 'Nunito-Regular',
     fontSize: 12,
+    lineHeight: 18,
+    color: Colors.neutral[500],
   },
 });

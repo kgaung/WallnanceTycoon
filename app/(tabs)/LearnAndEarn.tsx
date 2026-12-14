@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, StyleSheet, TouchableOpacity,
+  View, StyleSheet, TouchableOpacity, Modal,
   ScrollView, useWindowDimensions, Alert,
 } from 'react-native';
 import Text from '@/src/components/LocalizedText';
@@ -12,12 +12,18 @@ import {
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
+import { useRouter } from 'expo-router';
 
 import { useLearningSystem } from '@/src/hooks/useLearningSystem';
-import { useLearningStore, POINTS_TO_WLC_RATE } from '@/src/hooks/Learningstore';
+import {
+  useLearningStore,
+  POINTS_TO_COINS_RATE,
+  POINTS_TO_WLC_RATE,
+} from '@/src/hooks/Learningstore';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useAchievements } from '@/src/hooks/useAchievements';
 import { useRewardsSystem } from '@/src/hooks/useRewardsSystem';
+import { useGameEvents } from '@/src/hooks/useGameEvents';
 import { LearningQuest, LearningLesson, DailyChallenge } from '@/src/types/game';
 import LessonModal from '@/src/components/learning/LessonModal';
 import AchievementNotification from '@/src/components/notifications/AchievementNotification';
@@ -26,30 +32,36 @@ import RewardsModal from '@/src/components/rewards/RewardsModal';
 
 export default function LearnAndEarnScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
 
   const {
     quests,
     dailyChallenges,
-    streakDays,
     totalLessonsCompleted,
-    totalPoints,
+    isLoading,
     completeLesson,
     getQuestsByCategory,
     getCompletedQuests,
     getEstimatedRewards,
   } = useLearningSystem();
 
-  const { wlcBalance, redeemPointsForWLC } = usePlayerFinances();
+  const {
+    wlcBalance,
+    redeemPointsForWLC,
+    isLoading: financeIsLoading,
+  } = usePlayerFinances();
 
   const { checkAchievement } = useAchievements();
   const {
     rewards,
     checkDailyBonus,
     getRewardMultiplier,
-    getTradingPowerValue,
+    addReward,
+    refreshRewards,
   } = useRewardsSystem();
+  const { activeEvents, getBonusRewardMultiplier } = useGameEvents();
 
   const [selectedTab, setSelectedTab] = useState<'quests' | 'challenges' | 'progress'>('quests');
   const [selectedQuest, setSelectedQuest] = useState<LearningQuest | null>(null);
@@ -59,13 +71,21 @@ export default function LearnAndEarnScreen() {
   const [newAchievement, setNewAchievement] = useState<any>(null);
   const [lessonCompleteResult, setLessonCompleteResult] = useState<any>(null);
   const [isRedeeming, setIsRedeeming] = useState(false);
+  const [isRewardsReady, setIsRewardsReady] = useState(false);
+  const [showExchangeConfirm, setShowExchangeConfirm] = useState(false);
+  const [exchangeFeedback, setExchangeFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // ✅ FIX 1: Refs hold stable copies so async handlers never see stale state
   const selectedQuestRef = useRef<LearningQuest | null>(null);
   const selectedLessonRef = useRef<LearningLesson | null>(null);
 
   useEffect(() => {
-    checkDailyBonus();
+    checkDailyBonus().catch((error) => {
+      console.error('Could not load daily learning bonus:', error);
+    }).finally(() => setIsRewardsReady(true));
   }, []);
 
   // ✅ FIX 2: Always read live points from Zustand store directly for accurate UI
@@ -94,73 +114,104 @@ export default function LearnAndEarnScreen() {
     // Close modal AFTER capturing quest ref, before async work
     setShowLessonModal(false);
 
+    let result;
     try {
-      const result = await completeLesson(quest.id, lessonId);
-      if (result) {
-        setLessonCompleteResult(result);
-        setTimeout(() => setLessonCompleteResult(null), 4000);
-      }
-      const newAchievements = await checkAchievement('lesson', totalLessonsCompleted + 1);
-      if (newAchievements?.length > 0) setNewAchievement(newAchievements[0]);
+      result = await completeLesson(
+        quest.id,
+        lessonId,
+        getRewardMultiplier(),
+        getBonusRewardMultiplier()
+      );
     } catch (error) {
       console.error('Error completing lesson:', error);
       Alert.alert('Error', 'Could not complete lesson. Please try again.');
+      return;
+    }
+
+    if (result.pointsEarned <= 0) return;
+
+    setLessonCompleteResult(result);
+    setTimeout(() => setLessonCompleteResult(null), 4000);
+
+    try {
+      const bonusType =
+        result.bonusType === 'first_time' || result.bonusType === 'streak'
+          ? result.bonusType
+          : undefined;
+      await addReward(
+        'lesson_complete',
+        result.pointsEarned,
+        `Completed lesson: ${selectedLessonRef.current?.title ?? lessonId}`,
+        `lesson:${quest.id}:${lessonId}`,
+        1,
+        bonusType,
+        false
+      );
+    } catch (error) {
+      console.error('Could not save lesson currency rewards:', error);
+      Alert.alert(
+        'Lesson completed',
+        'Your points were saved, but the bonus currency rewards could not be saved.'
+      );
+    }
+
+    try {
+      const newAchievements = await checkAchievement('lesson', totalLessonsCompleted + 1);
+      if (newAchievements?.length > 0) setNewAchievement(newAchievements[0]);
+    } catch (error) {
+      console.error('Could not check lesson achievements:', error);
     }
   };
 
 // ─── handleRedeemWLC ─────────────────────────────────────────────────────────
-const handleRedeemWLC = async () => {
+const handleRedeemWLC = () => {
   const livePts = useLearningStore.getState().totalPoints;
-  const wlcPreview = Math.floor(livePts / POINTS_TO_WLC_RATE);
 
-  if (livePts < POINTS_TO_WLC_RATE) {
-    Alert.alert(
-      '❌ Not Enough Points',
-      `You need at least ${POINTS_TO_WLC_RATE} pts.\nYou currently have ${livePts} pts.`
-    );
+  if (financeIsLoading) {
+    setExchangeFeedback({ type: 'error', message: 'Your WLC wallet is still loading. Try again in a moment.' });
     return;
   }
 
-  Alert.alert(
-    '🪙 Exchange Points for WLC',
-    `Exchange all ${livePts} pts for ${wlcPreview} WLC?\n\n(${POINTS_TO_WLC_RATE} pts = 1 WLC)`,
-    [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Exchange',
-        onPress: async () => {
-          setIsRedeeming(true);
-          try {
-            // Step 1: Deduct points + save to AsyncStorage
-            const wlcEarned = await exchangePointsForWLC(livePts);
+  if (livePts < POINTS_TO_WLC_RATE) {
+    setExchangeFeedback({
+      type: 'error',
+      message: `You need at least ${POINTS_TO_WLC_RATE} points. Your current balance is ${livePts}.`,
+    });
+    return;
+  }
 
-            if (!wlcEarned || wlcEarned <= 0) {
-              Alert.alert('❌ Failed', 'Could not process points. Try again.');
-              return;
-            }
-
-            // Step 2: Credit WLC into player finance store
-            const result = await redeemPointsForWLC(livePts);
-
-            if (result.success) {
-              Alert.alert('🎉 Success!', result.message);
-            } else {
-              // Roll back — WLC credit failed, restore points
-              useLearningStore.getState().setTotalPoints(livePts);
-              Alert.alert('❌ Failed', result.message);
-            }
-          } catch (e) {
-            // Roll back on crash
-            useLearningStore.getState().setTotalPoints(livePts);
-            Alert.alert('Error', 'Something went wrong. Try again.');
-          } finally {
-            setIsRedeeming(false);
-          }
-        },
-      },
-    ]
-  );
+  setExchangeFeedback(null);
+  setShowExchangeConfirm(true);
 };
+
+const confirmRedeemWLC = async () => {
+  const pointsToExchange = useLearningStore.getState().totalPoints;
+  setShowExchangeConfirm(false);
+  setIsRedeeming(true);
+
+  try {
+    const result = await redeemPointsForWLC(pointsToExchange);
+    setExchangeFeedback({
+      type: result.success ? 'success' : 'error',
+      message: result.success
+        ? `${result.message} Remaining points stay in your balance.`
+        : result.message,
+    });
+  } catch (error) {
+    console.error('WLC exchange failed:', error);
+    setExchangeFeedback({
+      type: 'error',
+      message: 'The exchange could not be completed. Your points were not spent; please try again.',
+    });
+  } finally {
+    setIsRedeeming(false);
+  }
+};
+
+const activeRewardMultiplier = Math.min(
+  5,
+  getRewardMultiplier() * getBonusRewardMultiplier()
+);
   // ─── Helpers ─────────────────────────────────────────────────────────────────
   const getCategoryColor = (category: LearningQuest['category']) => {
     switch (category) {
@@ -174,7 +225,8 @@ const handleRedeemWLC = async () => {
   // ─── Quest Card ──────────────────────────────────────────────────────────────
   const QuestCard = ({ quest }: { quest: LearningQuest }) => {
     const estimatedRewards = getEstimatedRewards(quest.id);
-    const multiplier = getRewardMultiplier();
+    const multiplier = activeRewardMultiplier;
+    const estimatedPoints = Math.floor(estimatedRewards.points * multiplier);
 
     return (
       <View style={[styles.questCard, isSmallScreen && styles.questCardSmall]}>
@@ -218,6 +270,7 @@ const handleRedeemWLC = async () => {
         <View style={[styles.lessonsContainer, isSmallScreen && styles.lessonsContainerSmall]}>
           {quest.lessons.map((lesson: LearningLesson, index: number) => {
             const lessonRewards = getEstimatedRewards(quest.id, lesson.id);
+            const lessonPoints = Math.floor(lessonRewards.points * multiplier);
             return (
               <TouchableOpacity
                 key={lesson.id}
@@ -226,6 +279,7 @@ const handleRedeemWLC = async () => {
                   lesson.completed && styles.lessonItemCompleted,
                   isSmallScreen && styles.lessonItemSmall,
                 ]}
+                disabled={isLoading || !isRewardsReady}
                 onPress={() => handleLessonPress(quest, lesson)}
               >
                 <View style={styles.lessonInfo}>
@@ -244,11 +298,11 @@ const handleRedeemWLC = async () => {
                     <View style={[styles.rewardPreview, isSmallScreen && styles.rewardPreviewSmall]}>
                       <Star size={isSmallScreen ? 10 : 12} color={Colors.warning[500]} />
                       <Text style={[styles.rewardPreviewText, isSmallScreen && styles.rewardPreviewTextSmall]}>
-                        {lessonRewards.points} pts
+                        {lessonPoints} pts
                       </Text>
-                      {lessonRewards.wlc > 0 && (
+                      {Math.floor(lessonPoints / POINTS_TO_WLC_RATE) > 0 && (
                         <Text style={[styles.wlcPreviewText, isSmallScreen && styles.rewardPreviewTextSmall]}>
-                          · {lessonRewards.wlc} WLC
+                          · {Math.floor(lessonPoints / POINTS_TO_WLC_RATE)} WLC
                         </Text>
                       )}
                       {multiplier > 1 && (
@@ -278,21 +332,21 @@ const handleRedeemWLC = async () => {
             <View style={styles.rewardItem}>
               <Text style={[styles.rewardIcon, isSmallScreen && styles.rewardIconSmall]}>⭐</Text>
               <Text style={[styles.rewardValue, isSmallScreen && styles.rewardValueSmall]}>
-                {Math.floor(estimatedRewards.points)}
+                {estimatedPoints}
               </Text>
               <Text style={[styles.rewardLabel, isSmallScreen && styles.rewardLabelSmall]}>Points</Text>
             </View>
             <View style={styles.rewardItem}>
               <Text style={[styles.rewardIcon, isSmallScreen && styles.rewardIconSmall]}>💰</Text>
               <Text style={[styles.rewardValue, isSmallScreen && styles.rewardValueSmall]}>
-                {estimatedRewards.coins.toLocaleString()}
+                {(estimatedPoints * POINTS_TO_COINS_RATE).toLocaleString()}
               </Text>
               <Text style={[styles.rewardLabel, isSmallScreen && styles.rewardLabelSmall]}>Coins</Text>
             </View>
             <View style={styles.rewardItem}>
               <Text style={[styles.rewardIcon, isSmallScreen && styles.rewardIconSmall]}>🪙</Text>
               <Text style={[styles.rewardValue, isSmallScreen && styles.rewardValueSmall]}>
-                {estimatedRewards.wlc}
+                {Math.floor(estimatedPoints / POINTS_TO_WLC_RATE)}
               </Text>
               <Text style={[styles.rewardLabel, isSmallScreen && styles.rewardLabelSmall]}>WLC</Text>
             </View>
@@ -308,12 +362,18 @@ const handleRedeemWLC = async () => {
   };
 
   // ─── Challenge Card ──────────────────────────────────────────────────────────
-  const ChallengeCard = ({ challenge }: { challenge: DailyChallenge }) => (
-    <View style={[
-      styles.challengeCard,
-      challenge.completed && styles.challengeCardCompleted,
-      isSmallScreen && styles.challengeCardSmall,
-    ]}>
+  const ChallengeCard = ({ challenge }: { challenge: DailyChallenge }) => {
+    const progress = challenge.target > 0
+      ? Math.min((challenge.progress / challenge.target) * 100, 100)
+      : 0;
+    const challengeMultiplier = challenge.reward.multiplier ?? 1;
+
+    return (
+      <View style={[
+        styles.challengeCard,
+        challenge.completed && styles.challengeCardCompleted,
+        isSmallScreen && styles.challengeCardSmall,
+      ]}>
       <View style={styles.challengeHeader}>
         <Text style={[styles.challengeEmoji, isSmallScreen && styles.challengeEmojiSmall]}>
           {challenge.emoji}
@@ -338,7 +398,7 @@ const handleRedeemWLC = async () => {
           <View
             style={[
               styles.progressFill,
-              { width: `${Math.min((challenge.progress / challenge.target) * 100, 100)}%` },
+              { width: `${progress}%` },
             ]}
           />
         </View>
@@ -351,7 +411,7 @@ const handleRedeemWLC = async () => {
         <View style={styles.challengeRewardGrid}>
           <View style={styles.challengeRewardItem}>
             <Text style={[styles.challengeRewardValue, isSmallScreen && styles.challengeRewardValueSmall]}>
-              {challenge.reward.points}
+              {Math.floor(challenge.reward.points * (challenge.reward.multiplier ?? 1))}
             </Text>
             <Text style={[styles.challengeRewardLabel, isSmallScreen && styles.challengeRewardLabelSmall]}>
               Points
@@ -359,26 +419,17 @@ const handleRedeemWLC = async () => {
           </View>
           <View style={styles.challengeRewardItem}>
             <Text style={[styles.challengeRewardValue, isSmallScreen && styles.challengeRewardValueSmall]}>
-              ${challenge.reward.coins.toLocaleString()}
+              {(challenge.reward.coins * challengeMultiplier).toLocaleString()}
             </Text>
             <Text style={[styles.challengeRewardLabel, isSmallScreen && styles.challengeRewardLabelSmall]}>
               Coins
             </Text>
           </View>
-          {challenge.reward.multiplier && (
-            <View style={styles.challengeRewardItem}>
-              <Text style={[styles.challengeRewardValue, styles.multiplierValue, isSmallScreen && styles.challengeRewardValueSmall]}>
-                {challenge.reward.multiplier}x
-              </Text>
-              <Text style={[styles.challengeRewardLabel, isSmallScreen && styles.challengeRewardLabelSmall]}>
-                Multiplier
-              </Text>
-            </View>
-          )}
         </View>
       </View>
     </View>
-  );
+    );
+  };
 
   const hasUnclaimedRewards =
     rewards.unclaimedRewards.points > 0 ||
@@ -391,15 +442,36 @@ const handleRedeemWLC = async () => {
     <View style={styles.container}>
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.contentContainer}>
 
+        {exchangeFeedback && (
+          <View style={[
+            styles.exchangeFeedback,
+            exchangeFeedback.type === 'success'
+              ? styles.exchangeFeedbackSuccess
+              : styles.exchangeFeedbackError,
+          ]}>
+            <Text style={styles.exchangeFeedbackText}>{exchangeFeedback.message}</Text>
+          </View>
+        )}
+
         {/* Lesson completion banner */}
         {lessonCompleteResult && (
           <View style={[styles.successBanner, isSmallScreen && styles.successBannerSmall]}>
             <Text style={[styles.successText, isSmallScreen && styles.successTextSmall]}>
               🎉 Lesson Complete! +{lessonCompleteResult.pointsEarned} pts
-              {lessonCompleteResult.wlcEarned > 0
-                ? `  ·  +${lessonCompleteResult.wlcEarned} WLC 🪙`
-                : ''}
             </Text>
+            <Text style={[styles.bonusText, isSmallScreen && styles.bonusTextSmall]}>
+              Coins and WLC rewards are ready to claim in Rewards.
+            </Text>
+            {lessonCompleteResult.questBonusPoints > 0 && (
+              <Text style={[styles.bonusText, isSmallScreen && styles.bonusTextSmall]}>
+                🏆 Quest complete: +{lessonCompleteResult.questBonusPoints} bonus points!
+              </Text>
+            )}
+            {lessonCompleteResult.challengeBonusPoints > 0 && (
+              <Text style={[styles.bonusText, isSmallScreen && styles.bonusTextSmall]}>
+                🎯 Daily challenge: +{lessonCompleteResult.challengeBonusPoints} points!
+              </Text>
+            )}
             {lessonCompleteResult.streakBonus && (
               <Text style={[styles.bonusText, isSmallScreen && styles.bonusTextSmall]}>
                 🔥 Streak bonus applied!
@@ -465,7 +537,7 @@ const handleRedeemWLC = async () => {
             <View style={[styles.statItem, isSmallScreen && styles.statItemSmall]}>
               <Star size={isSmallScreen ? 16 : 20} color={Colors.accent[500]} />
               <Text style={[styles.statValue, isSmallScreen && styles.statValueSmall]}>
-                {streakDays}
+                {rewards.currentStreak}
               </Text>
               <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>Streak</Text>
             </View>
@@ -477,6 +549,20 @@ const handleRedeemWLC = async () => {
               <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>WLC</Text>
             </View>
           </View>
+
+          {activeEvents.length > 0 && (
+            <TouchableOpacity
+              style={styles.activeEventBanner}
+              onPress={() => router.push('/events')}
+            >
+              <Text style={styles.activeEventEmoji}>{activeEvents[0].emoji}</Text>
+              <View style={styles.activeEventCopy}>
+                <Text style={styles.activeEventLabel}>LIVE GAME EVENT</Text>
+                <Text style={styles.activeEventTitle}>{activeEvents[0].title}</Text>
+              </View>
+              <Text style={styles.activeEventAction}>VIEW →</Text>
+            </TouchableOpacity>
+          )}
 
           {/* WLC Exchange Banner — uses liveTotalPoints for accurate threshold check */}
           {liveTotalPoints >= POINTS_TO_WLC_RATE && (
@@ -506,11 +592,12 @@ const handleRedeemWLC = async () => {
           )}
 
           {/* Streak multiplier banner */}
-          {getRewardMultiplier() > 1 && (
+          {activeRewardMultiplier > 1 && (
             <View style={[styles.multiplierDisplay, isSmallScreen && styles.multiplierDisplaySmall]}>
               <TrendingUp size={isSmallScreen ? 16 : 20} color={Colors.warning[600]} />
               <Text style={[styles.multiplierDisplayText, isSmallScreen && styles.multiplierDisplayTextSmall]}>
-                🔥 {getRewardMultiplier()}x Streak Bonus Active! All rewards multiplied!
+                🔥 {activeRewardMultiplier}x reward boost active
+                {activeEvents.length > 0 ? ` · ${activeEvents[0].title}` : ' · streak bonus'}
               </Text>
             </View>
           )}
@@ -659,13 +746,66 @@ const handleRedeemWLC = async () => {
         )}
       </ScrollView>
 
+      <Modal
+        visible={showExchangeConfirm}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowExchangeConfirm(false)}
+      >
+        <View style={styles.exchangeModalOverlay}>
+          <View style={[styles.exchangeModalCard, isSmallScreen && styles.exchangeModalCardSmall]}>
+            <View style={styles.exchangeModalIcon}>
+              <Coins size={28} color={Colors.warning[600]} />
+            </View>
+            <Text style={[styles.exchangeModalTitle, isSmallScreen && styles.exchangeModalTitleSmall]}>
+              Exchange points
+            </Text>
+            <Text style={styles.exchangeModalDescription}>
+              Convert {wlcFromPoints * POINTS_TO_WLC_RATE} points into {wlcFromPoints} WLC.
+              {'\n'}Your remaining {liveTotalPoints % POINTS_TO_WLC_RATE} points stay in your balance.
+            </Text>
+            <View style={styles.exchangeRate}>
+              <Text style={styles.exchangeRateText}>
+                {POINTS_TO_WLC_RATE} points = 1 WLC
+              </Text>
+            </View>
+            <View style={styles.exchangeModalActions}>
+              <TouchableOpacity
+                style={styles.exchangeCancelButton}
+                onPress={() => setShowExchangeConfirm(false)}
+                disabled={isRedeeming}
+              >
+                <Text style={styles.exchangeCancelText}>Keep points</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.exchangeConfirmButton, isRedeeming && styles.wlcExchangeButtonDisabled]}
+                onPress={confirmRedeemWLC}
+                disabled={isRedeeming}
+              >
+                <Text style={styles.exchangeConfirmText}>
+                  {isRedeeming ? 'Exchanging…' : `Get ${wlcFromPoints} WLC`}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <LessonModal
         lesson={selectedLesson}
         visible={showLessonModal}
         onClose={() => setShowLessonModal(false)}
         onComplete={handleLessonComplete}
       />
-      <RewardsModal visible={showRewardsModal} onClose={() => setShowRewardsModal(false)} />
+      <RewardsModal
+        visible={showRewardsModal}
+        onClose={() => {
+          setShowRewardsModal(false);
+          refreshRewards().catch((error) => {
+            console.error('Could not refresh rewards after closing:', error);
+          });
+        }}
+      />
       <AchievementNotification
         achievement={newAchievement}
         visible={!!newAchievement}
@@ -678,8 +818,33 @@ const handleRedeemWLC = async () => {
 const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   scrollView: { flex: 1 },
-  contentContainer: { padding: Layout.spacing.lg, paddingBottom: Layout.spacing.xxl },
+  contentContainer: {
+    padding: Layout.spacing.lg,
+    paddingBottom: Layout.spacing.xxl,
+    width: '100%',
+    maxWidth: 1120,
+    alignSelf: 'center',
+  },
 
+  exchangeFeedback: {
+    borderRadius: Layout.borderRadius.md,
+    padding: Layout.spacing.md,
+    marginBottom: Layout.spacing.md,
+    borderWidth: 1,
+  },
+  exchangeFeedbackSuccess: {
+    backgroundColor: Colors.success[50],
+    borderColor: Colors.success[200],
+  },
+  exchangeFeedbackError: {
+    backgroundColor: Colors.error[50],
+    borderColor: Colors.error[200],
+  },
+  exchangeFeedbackText: {
+    fontFamily: 'Nunito-SemiBold',
+    fontSize: 13,
+    color: Colors.text,
+  },
   successBanner: {
     backgroundColor: Colors.success[100],
     borderRadius: Layout.borderRadius.md,
@@ -694,10 +859,19 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   bonusText: { fontFamily: 'Nunito-SemiBold', fontSize: 12, color: Colors.warning[600] },
   bonusTextSmall: { fontSize: 10 },
 
-  header: { marginBottom: Layout.spacing.xl, marginTop: Layout.spacing.xl },
-  headerSmall: { marginBottom: Layout.spacing.lg, marginTop: Layout.spacing.lg },
+  header: {
+    marginBottom: Layout.spacing.xl,
+    marginTop: Layout.spacing.md,
+    padding: Layout.spacing.lg,
+    backgroundColor: Colors.card,
+    borderRadius: Layout.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Layout.shadows.medium,
+  },
+  headerSmall: { marginBottom: Layout.spacing.lg, marginTop: Layout.spacing.sm, padding: Layout.spacing.md },
   headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Layout.spacing.xs },
-  title: { fontFamily: 'Nunito-Bold', fontSize: 32, color: Colors.primary[700] },
+  title: { fontFamily: 'Nunito-Bold', fontSize: 32, color: Colors.text },
   titleSmall: { fontSize: 24 },
   subtitle: { fontFamily: 'Nunito-Regular', fontSize: 18, color: Colors.neutral[600], marginBottom: Layout.spacing.lg },
   subtitleSmall: { fontSize: 14, marginBottom: Layout.spacing.md },
@@ -711,15 +885,45 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   notificationDot: { position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.error[500] },
   notificationDotSmall: { width: 6, height: 6, borderRadius: 3 },
 
-  statsContainer: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, ...Layout.shadows.small, marginBottom: Layout.spacing.md },
+  statsContainer: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: Colors.background, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, borderWidth: 1, borderColor: Colors.border, marginBottom: Layout.spacing.md },
   statsContainerSmall: { padding: Layout.spacing.md, marginBottom: Layout.spacing.sm },
   statItem: { alignItems: 'center', gap: Layout.spacing.xs },
   statItemSmall: { gap: Layout.spacing.xs / 2 },
-  statValue: { fontFamily: 'Nunito-Bold', fontSize: 20, color: Colors.neutral[800] },
+  statValue: { fontFamily: 'Nunito-Bold', fontSize: 20, color: Colors.text },
   statValueSmall: { fontSize: 16 },
   statLabel: { fontFamily: 'Nunito-Regular', fontSize: 12, color: Colors.neutral[600] },
   statLabelSmall: { fontSize: 10 },
   wlcStatValue: { color: Colors.primary[600] },
+  activeEventBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Layout.spacing.sm,
+    marginBottom: Layout.spacing.md,
+    padding: Layout.spacing.md,
+    borderRadius: Layout.borderRadius.md,
+    backgroundColor: Colors.warning[50],
+    borderWidth: 1,
+    borderColor: Colors.warning[200],
+  },
+  activeEventEmoji: { fontSize: 24 },
+  activeEventCopy: { flex: 1 },
+  activeEventLabel: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 9,
+    letterSpacing: 0.8,
+    color: Colors.warning[700],
+  },
+  activeEventTitle: {
+    marginTop: 1,
+    fontFamily: 'Nunito-Bold',
+    fontSize: 13,
+    color: Colors.neutral[800],
+  },
+  activeEventAction: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 10,
+    color: Colors.warning[700],
+  },
 
   wlcExchangeBanner: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -756,7 +960,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   sectionTitle: { fontFamily: 'Nunito-Bold', fontSize: 20, color: Colors.primary[700], marginBottom: Layout.spacing.lg },
   sectionTitleSmall: { fontSize: 18, marginBottom: Layout.spacing.md },
 
-  questCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, marginBottom: Layout.spacing.lg, ...Layout.shadows.medium },
+  questCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, marginBottom: Layout.spacing.lg, borderWidth: 1, borderColor: Colors.border, borderLeftWidth: 4, borderLeftColor: Colors.primary[500], ...Layout.shadows.medium },
   questCardSmall: { padding: Layout.spacing.md, marginBottom: Layout.spacing.md },
   questHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: Layout.spacing.md },
   questTitleRow: { flex: 1 },
@@ -781,7 +985,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
 
   lessonsContainer: { gap: Layout.spacing.sm, marginBottom: Layout.spacing.md },
   lessonsContainerSmall: { gap: Layout.spacing.xs, marginBottom: Layout.spacing.sm },
-  lessonItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.neutral[50], borderRadius: Layout.borderRadius.md, padding: Layout.spacing.md, borderLeftWidth: 4, borderLeftColor: Colors.neutral[300] },
+  lessonItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: Colors.background, borderRadius: Layout.borderRadius.md, padding: Layout.spacing.md, borderLeftWidth: 4, borderLeftColor: Colors.neutral[300] },
   lessonItemSmall: { padding: Layout.spacing.sm },
   lessonItemCompleted: { backgroundColor: Colors.success[50], borderLeftColor: Colors.success[500] },
   lessonInfo: { flex: 1 },
@@ -815,7 +1019,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   rewardLabel: { fontFamily: 'Nunito-Regular', fontSize: 8, color: Colors.primary[600] },
   rewardLabelSmall: { fontSize: 6 },
 
-  challengeCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, marginBottom: Layout.spacing.md, ...Layout.shadows.small },
+  challengeCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, marginBottom: Layout.spacing.md, borderWidth: 1, borderColor: Colors.border, ...Layout.shadows.small },
   challengeCardSmall: { padding: Layout.spacing.md, marginBottom: Layout.spacing.sm },
   challengeCardCompleted: { backgroundColor: Colors.success[50], borderColor: Colors.success[200], borderWidth: 1 },
   challengeHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: Layout.spacing.md },
@@ -838,7 +1042,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
 
   progressSection: { gap: Layout.spacing.lg },
   progressSectionSmall: { gap: Layout.spacing.md },
-  progressCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, ...Layout.shadows.small },
+  progressCard: { backgroundColor: Colors.card, borderRadius: Layout.borderRadius.lg, padding: Layout.spacing.lg, borderWidth: 1, borderColor: Colors.border, ...Layout.shadows.small },
   progressCardSmall: { padding: Layout.spacing.md },
   progressCardTitle: { fontFamily: 'Nunito-Bold', fontSize: 16, color: Colors.neutral[800], marginBottom: Layout.spacing.md },
   progressCardTitleSmall: { fontSize: 14, marginBottom: Layout.spacing.sm },
@@ -853,19 +1057,91 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   wlcSummaryValue: { fontFamily: 'Nunito-Bold', fontSize: 22, color: Colors.primary[700] },
   wlcSummaryLabel: { fontFamily: 'Nunito-Regular', fontSize: 11, color: Colors.primary[500] },
   wlcSummaryDivider: { width: 1, height: 40, backgroundColor: Colors.primary[200] },
+
+  exchangeModalOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Layout.spacing.lg,
+    backgroundColor: 'rgba(12, 10, 22, 0.72)',
+  },
+  exchangeModalCard: {
+    width: '100%',
+    maxWidth: 440,
+    alignItems: 'center',
+    padding: Layout.spacing.xl,
+    borderRadius: Layout.borderRadius.lg,
+    backgroundColor: Colors.card,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    ...Layout.shadows.large,
+  },
+  exchangeModalCardSmall: { padding: Layout.spacing.lg },
+  exchangeModalIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: Colors.warning[100],
+    marginBottom: Layout.spacing.md,
+  },
+  exchangeModalTitle: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 24,
+    color: Colors.text,
+    marginBottom: Layout.spacing.sm,
+  },
+  exchangeModalTitleSmall: { fontSize: 20 },
+  exchangeModalDescription: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+    color: Colors.neutral[600],
+  },
+  exchangeRate: {
+    marginTop: Layout.spacing.md,
+    paddingHorizontal: Layout.spacing.md,
+    paddingVertical: Layout.spacing.xs,
+    borderRadius: Layout.borderRadius.md,
+    backgroundColor: Colors.primary[50],
+  },
+  exchangeRateText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 13,
+    color: Colors.primary[700],
+  },
+  exchangeModalActions: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: Layout.spacing.sm,
+    marginTop: Layout.spacing.lg,
+  },
+  exchangeCancelButton: {
+    flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: Layout.borderRadius.md,
+    backgroundColor: Colors.background,
+  },
+  exchangeCancelText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 14,
+    color: Colors.neutral[700],
+  },
+  exchangeConfirmButton: {
+    flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: Layout.borderRadius.md,
+    backgroundColor: Colors.primary[600],
+  },
+  exchangeConfirmText: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 14,
+    color: '#fff',
+  },
 });
-
-async function exchangePointsForWLC(livePts: number) {
-  const currentPoints = useLearningStore.getState().totalPoints;
-  const pointsToConvert = Math.min(livePts, currentPoints);
-  const wlcEarned = Math.floor(pointsToConvert / POINTS_TO_WLC_RATE);
-
-  if (wlcEarned <= 0) {
-    return 0;
-  }
-
-  const pointsDeducted = wlcEarned * POINTS_TO_WLC_RATE;
-  useLearningStore.getState().setTotalPoints(currentPoints - pointsDeducted);
-
-  return wlcEarned;
-}

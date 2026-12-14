@@ -43,7 +43,7 @@ export default function LoginScreen() {
     if (data) {
       const parsed = JSON.parse(data);
       console.log('Loaded Game:', parsed);
-      router.replace('./tabs');
+      router.replace('/(tabs)');
     }
   };
 
@@ -54,7 +54,7 @@ export default function LoginScreen() {
       portfolio: {},
     };
     await AsyncStorage.setItem('gameData', JSON.stringify(defaultData));
-    router.replace('./startup');
+    router.replace('/startup');
   };
 
   return (
@@ -75,7 +75,7 @@ export default function LoginScreen() {
         <TouchableOpacity
           style={[
             styles.button,
-            hasSave ? { backgroundColor: '#666' } : { backgroundColor: '#1E90FF' },
+            hasSave ? { backgroundColor: Colors.neutral[500] } : null,
           ]}
           onPress={handleNewGame}
           disabled={hasSave}
@@ -101,12 +101,12 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     rowGap: 10,
   },
   button: {
-    backgroundColor: '#1E90FF',
+    backgroundColor: Colors.primary[600],
     paddingVertical: 15,
     paddingHorizontal: 20,
     maxWidth: 350,
     width: '85%',
-    borderRadius: 8,
+    borderRadius: 16,
     alignItems: 'center',
   },
   buttonText: {

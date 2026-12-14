@@ -2,12 +2,16 @@ import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { useMarketPrices, getMarketItemByName } from '../market/useMarketPrices';
+import { useCompanyShares } from '../useCompanyShares';
 import { useGameEvents } from '../useGameEvents';
 import { useAchievements } from '../useAchievements';
 import { Transaction, PlayerStats } from '@/src/types/game';
+import { recordDailyChallengeProgress } from '@/src/hooks/useLearningSystem';
 import {
   useLearningStore,
+  addLearningPoints,
   exchangePointsForWLC,
+  hydrateLearningPoints,
   POINTS_TO_WLC_RATE,
 } from '@/src/hooks/Learningstore';
 
@@ -18,6 +22,7 @@ const LAST_UPDATE_KEY   = '@wallnance_last_update';
 const PLAYER_STATS_KEY  = '@wallnance_player_stats';
 const TRANSACTIONS_KEY  = '@wallnance_transactions';
 const WLC_BALANCE_KEY   = '@wallnance_wlc_balance';
+const APPLIED_CURRENCY_REWARDS_KEY = '@wallnance_applied_currency_rewards';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface PortfolioEntry {
@@ -89,8 +94,22 @@ export function usePlayerFinances() {
   const [isLoading, setIsLoading] = useState(true);
 
   const prices = useMarketPrices();
-  const { getEventMultiplier, getTradingFeeDiscount } = useGameEvents();
+  const companyShares = useCompanyShares();
+  const {
+    getEventMultiplier,
+    getTradingFeeDiscount,
+    getBonusRewardMultiplier,
+  } = useGameEvents();
   const { checkAchievement } = useAchievements();
+
+  const getCurrentAssetPrice = useCallback(
+    (name: string, fallback: number): number => {
+      const marketItem = getMarketItemByName(prices, name);
+      if (typeof marketItem === 'object') return marketItem.price;
+      return companyShares.find((share) => share.name === name)?.price ?? fallback;
+    },
+    [companyShares, prices]
+  );
 
   // Read totalPoints directly from Zustand learning store (no hook call needed)
   const totalPoints = useLearningStore((s) => s.totalPoints);
@@ -179,6 +198,8 @@ export function usePlayerFinances() {
     async (
       points: number
     ): Promise<{ success: boolean; wlcEarned: number; message: string }> => {
+      await hydrateLearningPoints();
+
       if (points < POINTS_TO_WLC_RATE) {
         return {
           success: false,
@@ -198,8 +219,19 @@ export function usePlayerFinances() {
         return { success: false, wlcEarned: 0, message: 'Exchange failed.' };
       }
 
-      const newWlc = wlcBalance + earned;
-      await saveFinances(balance, undefined, undefined, newWlc);
+      const newWlc = useFinanceStore.getState().wlcBalance + earned;
+      try {
+        await AsyncStorage.setItem(WLC_BALANCE_KEY, newWlc.toString());
+      } catch (error) {
+        try {
+          await addLearningPoints(earned * POINTS_TO_WLC_RATE);
+        } catch (rollbackError) {
+          console.error('Failed to restore points after WLC exchange error:', rollbackError);
+        }
+        throw error;
+      }
+
+      setWlcBalance(newWlc);
 
       return {
         success: true,
@@ -220,6 +252,58 @@ export function usePlayerFinances() {
     },
     [balance]
   );
+
+  const creditRewardCurrencies = async (
+    coins: number,
+    wlc: number,
+    idempotencyKey?: string
+  ) => {
+    if (
+      !Number.isSafeInteger(coins) ||
+      !Number.isSafeInteger(wlc) ||
+      coins < 0 ||
+      wlc < 0
+    ) {
+      throw new Error('Reward currency amounts must be non-negative whole numbers.');
+    }
+
+    let appliedRewardIds: string[] = [];
+    if (idempotencyKey) {
+      const storedRewardIds = await AsyncStorage.getItem(APPLIED_CURRENCY_REWARDS_KEY);
+      if (storedRewardIds) {
+        const parsedIds: unknown = JSON.parse(storedRewardIds);
+        if (!Array.isArray(parsedIds) || parsedIds.some((id) => typeof id !== 'string')) {
+          throw new Error('Saved reward credit history is invalid.');
+        }
+        appliedRewardIds = parsedIds;
+      }
+
+      if (appliedRewardIds.includes(idempotencyKey)) return;
+    }
+
+    const currentFinance = useFinanceStore.getState();
+    const newBalance = currentFinance.balance + coins;
+    const newWlc = currentFinance.wlcBalance + wlc;
+    const now = new Date();
+    const updates: [string, string][] = [
+      [BALANCE_KEY, newBalance.toString()],
+      [WLC_BALANCE_KEY, newWlc.toString()],
+      [LAST_UPDATE_KEY, now.toISOString()],
+    ];
+
+    if (idempotencyKey) {
+      updates.push([
+        APPLIED_CURRENCY_REWARDS_KEY,
+        JSON.stringify([...appliedRewardIds, idempotencyKey].slice(-500)),
+      ]);
+    }
+
+    await AsyncStorage.multiSet(updates);
+
+    setBalance(newBalance);
+    setWlcBalance(newWlc);
+    setLastUpdate(now);
+  };
 
   // ── buyCoin ─────────────────────────────────────────────────────────────────
   const buyCoin = async (coinName: string, quantity: number, price: number) => {
@@ -264,15 +348,19 @@ export function usePlayerFinances() {
 
     await saveFinances(newBalance, newPortfolio, newStats);
     await checkAchievement('trade', newStats.totalTrades);
+    try {
+      await recordDailyChallengeProgress(
+        'trade_volume',
+        (coins, idempotencyKey) => creditRewardCurrencies(coins, 0, idempotencyKey),
+        getBonusRewardMultiplier()
+      );
+    } catch (error) {
+      console.error('Could not update the daily trade challenge:', error);
+    }
 
     const portfolioValue = Object.entries(newPortfolio).reduce(
       (total, [name, entry]) => {
-        const marketItem = getMarketItemByName(prices, name);
-        const currentPrice =
-          marketItem && typeof marketItem === 'object'
-            ? marketItem.price
-            : entry.avgPrice;
-        return total + entry.quantity * currentPrice;
+        return total + entry.quantity * getCurrentAssetPrice(name, entry.avgPrice);
       },
       0
     );
@@ -339,6 +427,22 @@ export function usePlayerFinances() {
     };
 
     await saveFinances(newBalance, newPortfolio, newStats);
+    try {
+      await recordDailyChallengeProgress(
+        'trade_volume',
+        (coins, idempotencyKey) => creditRewardCurrencies(coins, 0, idempotencyKey),
+        getBonusRewardMultiplier()
+      );
+      if (isProfitable) {
+        await recordDailyChallengeProgress(
+          'profit_target',
+          (coins, idempotencyKey) => creditRewardCurrencies(coins, 0, idempotencyKey),
+          getBonusRewardMultiplier()
+        );
+      }
+    } catch (error) {
+      console.error('Could not update daily trading challenges:', error);
+    }
 
     if (isProfitable) {
       await checkAchievement('profit', newStats.totalProfit);
@@ -349,23 +453,20 @@ export function usePlayerFinances() {
   // ── buyFromMarket ───────────────────────────────────────────────────────────
   const buyFromMarket = async (name: string, quantity: number) => {
     const marketItem = getMarketItemByName(prices, name);
-    if (!marketItem || typeof marketItem !== 'object' || marketItem.price === undefined) {
+    const stock = companyShares.find((share) => share.name === name);
+    const price = typeof marketItem === 'object' ? marketItem.price : stock?.price;
+    if (price === undefined) {
       throw new Error(`Asset "${name}" not found in market`);
     }
-    await buyCoin(name, quantity, marketItem.price);
+    await buyCoin(name, quantity, price);
   };
 
   // ── getEquityValue ──────────────────────────────────────────────────────────
   const getEquityValue = useCallback((): number => {
     return Object.entries(portfolio).reduce((total, [name, entry]) => {
-      const marketItem = getMarketItemByName(prices, name);
-      const currentPrice =
-        marketItem && typeof marketItem === 'object'
-          ? marketItem.price
-          : entry.avgPrice;
-      return total + entry.quantity * currentPrice;
+      return total + entry.quantity * getCurrentAssetPrice(name, entry.avgPrice);
     }, 0);
-  }, [portfolio, prices]);
+  }, [getCurrentAssetPrice, portfolio]);
 
   // ── getRecentTransactions ───────────────────────────────────────────────────
   const getRecentTransactions = (days: number = 7): Transaction[] => {
@@ -408,6 +509,7 @@ export function usePlayerFinances() {
     sellCoin,
     buyFromMarket,
     redeemPointsForWLC,
+    creditRewardCurrencies,
     getEquityValue,
     getRecentTransactions,
     getDailyPnL,

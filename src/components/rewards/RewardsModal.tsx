@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, Modal, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Alert, View, StyleSheet, Modal, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import { Gift, Coins, Star, X, TrendingUp, Calendar, Zap, Crown, Lock } from 'lucide-react-native';
 import BaseColors from '@/src/constants/Colors';
@@ -22,6 +22,7 @@ export default function RewardsModal({ visible, onClose }: Props) {
   const { 
     rewards, 
     claimRewards, 
+    refreshRewards,
     getPlayerLevel, 
     getRecentTransactions,
     canAccessPremiumFeature,
@@ -32,7 +33,11 @@ export default function RewardsModal({ visible, onClose }: Props) {
     WLC_TO_TRADING_POWER_RATE 
   } = useRewardsSystem();
   
-  const { updateBalance } = usePlayerFinances();
+  const {
+    wlcBalance,
+    creditRewardCurrencies,
+    isLoading: financeIsLoading,
+  } = usePlayerFinances();
   
   const [isClaiming, setIsClaiming] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
@@ -47,7 +52,15 @@ export default function RewardsModal({ visible, onClose }: Props) {
 
   const { level, currentLevelPoints, nextLevelPoints } = getPlayerLevel();
   const recentTransactions = getRecentTransactions(8);
-  const tradingPowerValue = getTradingPowerValue();
+  const tradingPowerValue = getTradingPowerValue(wlcBalance);
+
+  useEffect(() => {
+    if (visible) {
+      refreshRewards().catch((error) => {
+        console.error('Error refreshing rewards:', error);
+      });
+    }
+  }, [visible]);
 
   const handleClaimRewards = async () => {
     if (rewards.unclaimedRewards.points === 0 && 
@@ -59,12 +72,12 @@ export default function RewardsModal({ visible, onClose }: Props) {
 
     setIsClaiming(true);
     try {
-      const claimed = await claimRewards();
-      
-      // Update player balance with claimed coins
-      if (claimed.claimedCoins > 0) {
-        await updateBalance(claimed.claimedCoins);
+      if (financeIsLoading) {
+        throw new Error('Your wallets are still loading. Please try again.');
       }
+      const claimed = await claimRewards(async (currencies) => {
+        await creditRewardCurrencies(currencies.coins, currencies.wlc);
+      }, wlcBalance);
       
       setClaimedAmount(claimed);
       setShowSuccess(true);
@@ -74,6 +87,10 @@ export default function RewardsModal({ visible, onClose }: Props) {
       }, 4000);
     } catch (error) {
       console.error('Error claiming rewards:', error);
+      Alert.alert(
+        'Could not claim rewards',
+        error instanceof Error ? error.message : 'Please try again.'
+      );
     } finally {
       setIsClaiming(false);
     }
@@ -357,40 +374,45 @@ export default function RewardsModal({ visible, onClose }: Props) {
                     Unlock exclusive features with WLC tokens
                   </Text>
                   
-                  {Object.entries(rewards.premiumFeatures).map(([feature, unlocked]) => (
-                    <View key={feature} style={[styles.featureItem, isSmallScreen && styles.featureItemSmall]}>
-                      <View style={styles.featureInfo}>
-                        <Text style={[styles.featureIcon, isSmallScreen && styles.featureIconSmall]}>
-                          {getPremiumFeatureIcon(feature)}
-                        </Text>
-                        <View style={styles.featureText}>
-                          <Text style={[
-                            styles.featureName,
-                            unlocked && styles.featureNameUnlocked,
-                            isSmallScreen && styles.featureNameSmall
-                          ]}>
-                            {getPremiumFeatureName(feature)}
+                  {Object.keys(rewards.premiumFeatures).map((feature) => {
+                    const featureKey = feature as keyof typeof rewards.premiumFeatures;
+                    const requirement = getFeatureUnlockRequirement(featureKey);
+                    const unlocked = canAccessPremiumFeature(featureKey, wlcBalance);
+                    return (
+                      <View key={feature} style={[styles.featureItem, isSmallScreen && styles.featureItemSmall]}>
+                        <View style={styles.featureInfo}>
+                          <Text style={[styles.featureIcon, isSmallScreen && styles.featureIconSmall]}>
+                            {getPremiumFeatureIcon(feature)}
                           </Text>
-                          <Text style={[styles.featureRequirement, isSmallScreen && styles.featureRequirementSmall]}>
-                            Requires {getFeatureUnlockRequirement(feature as any)} WLC
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.featureStatus}>
-                        {unlocked ? (
-                          <View style={[styles.unlockedBadge, isSmallScreen && styles.unlockedBadgeSmall]}>
-                            <Text style={[styles.unlockedText, isSmallScreen && styles.unlockedTextSmall]}>
-                              ✓ Unlocked
+                          <View style={styles.featureText}>
+                            <Text style={[
+                              styles.featureName,
+                              unlocked && styles.featureNameUnlocked,
+                              isSmallScreen && styles.featureNameSmall
+                            ]}>
+                              {getPremiumFeatureName(feature)}
+                            </Text>
+                            <Text style={[styles.featureRequirement, isSmallScreen && styles.featureRequirementSmall]}>
+                              Requires {requirement} WLC
                             </Text>
                           </View>
-                        ) : (
-                          <View style={[styles.lockedBadge, isSmallScreen && styles.lockedBadgeSmall]}>
-                            <Lock size={isSmallScreen ? 12 : 14} color={Colors.neutral[400]} />
-                          </View>
-                        )}
+                        </View>
+                        <View style={styles.featureStatus}>
+                          {unlocked ? (
+                            <View style={[styles.unlockedBadge, isSmallScreen && styles.unlockedBadgeSmall]}>
+                              <Text style={[styles.unlockedText, isSmallScreen && styles.unlockedTextSmall]}>
+                                ✓ Unlocked
+                              </Text>
+                            </View>
+                          ) : (
+                            <View style={[styles.lockedBadge, isSmallScreen && styles.lockedBadgeSmall]}>
+                              <Lock size={isSmallScreen ? 12 : 14} color={Colors.neutral[400]} />
+                            </View>
+                          )}
+                        </View>
                       </View>
-                    </View>
-                  ))}
+                    );
+                  })}
                 </View>
 
                 {/* Trading Power Usage */}
@@ -442,7 +464,7 @@ export default function RewardsModal({ visible, onClose }: Props) {
                     <View style={[styles.statItem, isSmallScreen && styles.statItemSmall]}>
                       <Coins size={isSmallScreen ? 16 : 20} color={Colors.warning[500]} />
                       <Text style={[styles.statValue, isSmallScreen && styles.statValueSmall]}>
-                        {rewards.totalWLC}
+                        {wlcBalance}
                       </Text>
                       <Text style={[styles.statLabel, isSmallScreen && styles.statLabelSmall]}>
                         Total WLC

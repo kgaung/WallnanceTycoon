@@ -25,18 +25,27 @@ export function useCompanyName() {
     }
   };
 
-  const saveCompanyName = async (name: string) => {
+  const saveCompanyName = async (name: string): Promise<boolean> => {
     try {
-      if (!name || name.trim().length < 3) {
+      const trimmedName = name.trim();
+      if (trimmedName.length > 0 && trimmedName.length < 3) {
         setError('Company name must be at least 3 characters');
-        return;
+        return false;
       }
-      await AsyncStorage.setItem(COMPANY_NAME_KEY, name);
-      setCompanyName(name);
+      if (!trimmedName) {
+        await AsyncStorage.removeItem(COMPANY_NAME_KEY);
+        setCompanyName(null);
+        setError(null);
+        return true;
+      }
+      await AsyncStorage.setItem(COMPANY_NAME_KEY, trimmedName);
+      setCompanyName(trimmedName);
       setError(null);
+      return true;
     } catch (error) {
       console.error('Error saving company name:', error);
       setError(error instanceof Error ? error.message : 'Failed to save company name');
+      return false;
     }
   };
 

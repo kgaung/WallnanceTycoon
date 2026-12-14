@@ -1,6 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useLearningStore, POINTS_TO_WLC_RATE, POINTS_TO_COINS_RATE } from './Learningstore';
+import {
+  addLearningPoints,
+  hydrateLearningPoints,
+  useLearningStore,
+  POINTS_TO_WLC_RATE,
+  POINTS_TO_COINS_RATE,
+} from './Learningstore';
 import { LearningQuest, LearningLesson, DailyChallenge } from '@/src/types/game';
 
 // ── Storage Keys ──────────────────────────────────────────────────────────────
@@ -203,7 +209,7 @@ const makeDailyExpiry = (): Date => {
   return d;
 };
 
-const DEFAULT_CHALLENGES: DailyChallenge[] = [
+const createDefaultChallenges = (): DailyChallenge[] => [
   {
     id: 'challenge_trades',
     title: 'Active Trader',
@@ -229,6 +235,18 @@ const DEFAULT_CHALLENGES: DailyChallenge[] = [
     reward: { points: 300, coins: 3000, multiplier: 1.5 },
   },
   {
+    id: 'challenge_market_regular',
+    title: 'Market Regular',
+    description: 'Complete 5 trades today',
+    emoji: '🏦',
+    type: 'trade_volume',
+    progress: 0,
+    target: 5,
+    completed: false,
+    expiresAt: makeDailyExpiry(),
+    reward: { points: 350, coins: 5250 },
+  },
+  {
     id: 'challenge_lesson',
     title: 'Daily Learner',
     description: 'Complete 1 lesson today',
@@ -242,11 +260,121 @@ const DEFAULT_CHALLENGES: DailyChallenge[] = [
   },
 ];
 
+const DEFAULT_CHALLENGES = createDefaultChallenges();
+
+const addMissingDailyChallenges = (challenges: DailyChallenge[]): DailyChallenge[] => {
+  const challengeIds = new Set(challenges.map((challenge) => challenge.id));
+  const missingChallenges = createDefaultChallenges().filter(
+    (challenge) => !challengeIds.has(challenge.id)
+  );
+  return [...challenges, ...missingChallenges];
+};
+
 // ── Helper ────────────────────────────────────────────────────────────────────
 const calculateQuestProgress = (lessons: LearningLesson[]): number => {
   if (lessons.length === 0) return 0;
   const done = lessons.filter((l) => l.completed).length;
   return Math.round((done / lessons.length) * 100);
+};
+
+type TrackedChallengeType = 'trade_volume' | 'profit_target';
+type ChallengeProgressListener = (challenges: DailyChallenge[]) => void;
+
+const challengeProgressListeners = new Set<ChallengeProgressListener>();
+let challengeProgressQueue: Promise<void> = Promise.resolve();
+
+export const subscribeDailyChallengeProgress = (listener: ChallengeProgressListener) => {
+  challengeProgressListeners.add(listener);
+  return () => {
+    challengeProgressListeners.delete(listener);
+  };
+};
+
+export const recordDailyChallengeProgress = async (
+  type: TrackedChallengeType,
+  creditCoins?: (amount: number, idempotencyKey: string) => Promise<void>,
+  eventMultiplier: number = 1
+): Promise<number> => {
+  const update = async () => {
+    const stored = await AsyncStorage.getItem(CHALLENGES_KEY);
+    let challenges = stored
+      ? (JSON.parse(stored) as DailyChallenge[]).map((challenge) => ({
+          ...challenge,
+          expiresAt: new Date(challenge.expiresAt),
+        }))
+      : createDefaultChallenges();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (
+      challenges.length === 0 ||
+      challenges.every((challenge) => challenge.expiresAt.getTime() < today.getTime())
+    ) {
+      challenges = createDefaultChallenges();
+    } else {
+      challenges = addMissingDailyChallenges(challenges);
+    }
+
+    let pointsEarned = 0;
+    let coinsEarned = 0;
+    const completedChallengeKeys: string[] = [];
+    const updatedChallenges = challenges.map((challenge) => {
+      if (
+        challenge.type !== type ||
+        challenge.completed ||
+        challenge.expiresAt.getTime() < Date.now()
+      ) {
+        return challenge;
+      }
+
+      const progress = Math.min(challenge.progress + 1, challenge.target);
+      const completed = progress >= challenge.target;
+      if (completed) {
+        const multiplier =
+          (challenge.reward.multiplier ?? 1) * Math.max(1, eventMultiplier);
+        const basePoints = challenge.reward.points;
+        pointsEarned += Math.floor(basePoints * multiplier);
+        coinsEarned += Math.floor(
+          (challenge.reward.coins ?? basePoints * POINTS_TO_COINS_RATE) * multiplier
+        );
+        completedChallengeKeys.push(
+          `daily-challenge:${challenge.id}:${challenge.expiresAt.getTime()}`
+        );
+      }
+      return { ...challenge, progress, completed };
+    });
+
+    if (coinsEarned > 0 && !creditCoins) {
+      throw new Error('A wallet credit handler is required to complete this challenge.');
+    }
+
+    if (pointsEarned > 0) await addLearningPoints(pointsEarned);
+    try {
+      if (coinsEarned > 0 && creditCoins) {
+        await creditCoins(coinsEarned, completedChallengeKeys.sort().join('|'));
+      }
+      await AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(updatedChallenges));
+    } catch (error) {
+      if (pointsEarned > 0) {
+        try {
+          await addLearningPoints(-pointsEarned);
+        } catch (rollbackError) {
+          console.error('Failed to restore points after challenge update error:', rollbackError);
+        }
+      }
+      throw error;
+    }
+
+    challengeProgressListeners.forEach((listener) => listener(updatedChallenges));
+    return pointsEarned;
+  };
+
+  const result = challengeProgressQueue.then(update, update);
+  challengeProgressQueue = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
 };
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
@@ -255,13 +383,21 @@ export function useLearningSystem() {
   const [dailyChallenges, setDailyChallenges] = useState<DailyChallenge[]>(DEFAULT_CHALLENGES);
   const [streakDays, setStreakDays] = useState(0);
   const [totalLessonsCompleted, setTotalLessonsCompleted] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const loadPromiseRef = useRef<Promise<void>>(Promise.resolve());
+  const completionInFlight = useRef(new Set<string>());
+  const completedLessonIds = useRef(new Set<string>());
 
   const totalPoints = useLearningStore((s) => s.totalPoints);
-  const setTotalPoints = useLearningStore((s) => s.setTotalPoints);
+
+  useEffect(() => {
+    return subscribeDailyChallengeProgress(setDailyChallenges);
+  }, []);
 
   // ── Load persisted data on mount ──────────────────────────────────────────
   useEffect(() => {
     const load = async () => {
+      await hydrateLearningPoints();
       try {
         const [questsStr, challengesStr, streakStr, lessonsStr] = await Promise.all([
           AsyncStorage.getItem(QUESTS_KEY),
@@ -270,7 +406,17 @@ export function useLearningSystem() {
           AsyncStorage.getItem(LESSONS_KEY),
         ]);
 
-        if (questsStr) setQuests(JSON.parse(questsStr));
+        if (questsStr) {
+          const parsedQuests: LearningQuest[] = JSON.parse(questsStr);
+          setQuests(parsedQuests);
+          completedLessonIds.current = new Set(
+            parsedQuests.flatMap((quest) =>
+              quest.lessons
+                .filter((lesson) => lesson.completed)
+                .map((lesson) => `${quest.id}:${lesson.id}`)
+            )
+          );
+        }
         if (challengesStr) {
           // Re-hydrate expiresAt as Date objects after JSON.parse
           const parsed: DailyChallenge[] = JSON.parse(challengesStr);
@@ -279,106 +425,181 @@ export function useLearningSystem() {
           const hydrated = parsed.map((c) => ({ ...c, expiresAt: new Date(c.expiresAt) }));
           // Reset challenges if all expired (new day)
           const allExpired = hydrated.every((c) => new Date(c.expiresAt) < today);
-          setDailyChallenges(allExpired ? DEFAULT_CHALLENGES : hydrated);
+          const currentChallenges = allExpired
+            ? createDefaultChallenges()
+            : addMissingDailyChallenges(hydrated);
+          setDailyChallenges(currentChallenges);
+          if (allExpired || currentChallenges.length !== hydrated.length) {
+            await AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(currentChallenges));
+          }
         }
         if (streakStr) setStreakDays(parseInt(streakStr, 10));
         if (lessonsStr) setTotalLessonsCompleted(parseInt(lessonsStr, 10));
       } catch (e) {
         console.error('useLearningSystem: load error', e);
+        throw e;
       }
     };
-    load();
+    const pendingLoad = load();
+    loadPromiseRef.current = pendingLoad;
+    pendingLoad
+      .catch((error) => console.error('useLearningSystem: initialization failed', error))
+      .finally(() => setIsLoading(false));
   }, []);
 
   // ── Persist helpers ───────────────────────────────────────────────────────
-  const saveQuests = async (updated: LearningQuest[]) => {
-    setQuests(updated);
-    await AsyncStorage.setItem(QUESTS_KEY, JSON.stringify(updated));
-  };
-
-  const saveChallenges = async (updated: DailyChallenge[]) => {
-    setDailyChallenges(updated);
-    await AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(updated));
-  };
-
   // ── completeLesson ────────────────────────────────────────────────────────
   const completeLesson = useCallback(
     async (
       questId: string,
-      lessonId: string
+      lessonId: string,
+      rewardMultiplier: number = 1,
+      eventMultiplier: number = 1
     ): Promise<{
       pointsEarned: number;
       wlcEarned: number;
       coinsEarned: number;
       streakBonus: boolean;
       bonusType: string | null;
+      questBonusPoints: number;
+      challengeBonusPoints: number;
     }> => {
-      const updatedQuests = quests.map((q) => {
-        if (q.id !== questId) return q;
-        const updatedLessons = q.lessons.map((l) => {
-          if (l.id !== lessonId || l.completed) return l;
-          return { ...l, completed: true };
-        });
+      await loadPromiseRef.current;
+      const completionKey = `${questId}:${lessonId}`;
+      if (completionInFlight.current.has(completionKey)) {
         return {
-          ...q,
-          lessons: updatedLessons,
-          progress: calculateQuestProgress(updatedLessons),
-          completed: updatedLessons.every((l) => l.completed),
+          pointsEarned: 0,
+          wlcEarned: 0,
+          coinsEarned: 0,
+          streakBonus: false,
+          bonusType: null,
+          questBonusPoints: 0,
+          challengeBonusPoints: 0,
         };
-      });
-
-      const quest = updatedQuests.find((q) => q.id === questId);
-      const lesson = quest?.lessons.find((l) => l.id === lessonId);
-
-      if (!lesson) {
-        return { pointsEarned: 0, wlcEarned: 0, coinsEarned: 0, streakBonus: false, bonusType: null };
       }
 
-      const basePoints = lesson.rewards?.points ?? 100;
-      const baseWlc    = lesson.rewards?.wlc    ?? 0;
-      const baseCoins  = lesson.rewards?.coins   ?? 1000;
+      completionInFlight.current.add(completionKey);
+      try {
+        const currentQuest = quests.find((q) => q.id === questId);
+        const currentLesson = currentQuest?.lessons.find((l) => l.id === lessonId);
 
-      const multiplier   = Math.min(1 + streakDays * 0.1, 2);
-      const pointsEarned = Math.round(basePoints * multiplier);
-      const wlcEarned    = Math.round(baseWlc    * multiplier);
-      const coinsEarned  = Math.round(baseCoins  * multiplier);
-      const streakBonus  = streakDays > 0;
+        if (
+          !currentQuest ||
+          !currentLesson ||
+          currentLesson.completed ||
+          completedLessonIds.current.has(completionKey)
+        ) {
+          return {
+            pointsEarned: 0,
+            wlcEarned: 0,
+            coinsEarned: 0,
+            streakBonus: false,
+            bonusType: null,
+            questBonusPoints: 0,
+            challengeBonusPoints: 0,
+          };
+        }
 
-      const isFirstLesson = totalLessonsCompleted === 0;
-      const bonusType = isFirstLesson ? 'first_time' : streakBonus ? 'streak' : null;
+        const updatedQuests = quests.map((quest) => {
+          if (quest.id !== questId) return quest;
+          const updatedLessons = quest.lessons.map((lesson) =>
+            lesson.id === lessonId ? { ...lesson, completed: true } : lesson
+          );
+          return {
+            ...quest,
+            lessons: updatedLessons,
+            progress: calculateQuestProgress(updatedLessons),
+            completed: updatedLessons.every((lesson) => lesson.completed),
+          };
+        });
 
-      const currentPoints = useLearningStore.getState().totalPoints;
-      setTotalPoints(currentPoints + pointsEarned);
+        const updatedQuest = updatedQuests.find((quest) => quest.id === questId)!;
+        const newlyCompletedQuest = !currentQuest.completed && updatedQuest.completed;
+        const streakMultiplier = Math.min(Math.max(1, rewardMultiplier), 3);
+        const multiplier = Math.min(
+          streakMultiplier * Math.max(1, eventMultiplier),
+          5
+        );
+        const pointsEarned = Math.round((currentLesson.rewards?.points ?? 100) * multiplier);
+        const questBonusPoints = newlyCompletedQuest
+          ? Math.round((currentQuest.rewards?.points ?? 0) * multiplier)
+          : 0;
+        let challengeBonusPoints = 0;
 
-      const newLessonCount = totalLessonsCompleted + 1;
-      setTotalLessonsCompleted(newLessonCount);
-      await AsyncStorage.setItem(LESSONS_KEY, newLessonCount.toString());
+        const updatedChallenges = dailyChallenges.map((challenge) => {
+          if (
+            challenge.type !== 'lesson_complete' ||
+            challenge.completed ||
+            new Date(challenge.expiresAt).getTime() < Date.now()
+          ) {
+            return challenge;
+          }
 
-      // Update lesson_complete challenge progress
-      const updatedChallenges = dailyChallenges.map((c) => {
-        if (c.type !== 'lesson_complete' || c.completed) return c;
-        const newProgress = c.progress + 1;
-        return { ...c, progress: newProgress, completed: newProgress >= c.target };
-      });
-      await saveChallenges(updatedChallenges);
+          const progress = Math.min(challenge.progress + 1, challenge.target);
+          const completed = progress >= challenge.target;
+          if (completed) challengeBonusPoints += challenge.reward.points;
+          return { ...challenge, progress, completed };
+        });
 
-      await saveQuests(updatedQuests);
+        const totalPointsEarned = pointsEarned + questBonusPoints + challengeBonusPoints;
+        const newLessonCount = totalLessonsCompleted + 1;
 
-      return { pointsEarned, wlcEarned, coinsEarned, streakBonus, bonusType };
+        await addLearningPoints(totalPointsEarned);
+        try {
+          await Promise.all([
+            AsyncStorage.setItem(QUESTS_KEY, JSON.stringify(updatedQuests)),
+            AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(updatedChallenges)),
+            AsyncStorage.setItem(LESSONS_KEY, newLessonCount.toString()),
+          ]);
+        } catch (error) {
+          try {
+            await Promise.all([
+              AsyncStorage.setItem(QUESTS_KEY, JSON.stringify(quests)),
+              AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(dailyChallenges)),
+              AsyncStorage.setItem(LESSONS_KEY, totalLessonsCompleted.toString()),
+            ]);
+            await addLearningPoints(-totalPointsEarned);
+          } catch (rollbackError) {
+            console.error('Failed to roll back an incomplete lesson reward:', rollbackError);
+          }
+          throw error;
+        }
+
+        setQuests(updatedQuests);
+        setDailyChallenges(updatedChallenges);
+        setTotalLessonsCompleted(newLessonCount);
+        completedLessonIds.current.add(completionKey);
+        challengeProgressListeners.forEach((listener) => listener(updatedChallenges));
+
+        const streakBonus = streakMultiplier > 1;
+        const bonusType = totalLessonsCompleted === 0 ? 'first_time' : streakBonus ? 'streak' : null;
+        const totalRewardPoints = pointsEarned + questBonusPoints + challengeBonusPoints;
+
+        return {
+          pointsEarned: totalRewardPoints,
+          wlcEarned: Math.floor(totalRewardPoints / POINTS_TO_WLC_RATE),
+          coinsEarned: totalRewardPoints * POINTS_TO_COINS_RATE,
+          streakBonus,
+          bonusType,
+          questBonusPoints,
+          challengeBonusPoints,
+        };
+      } finally {
+        completionInFlight.current.delete(completionKey);
+      }
     },
-    [quests, dailyChallenges, streakDays, totalLessonsCompleted, setTotalPoints]
+    [quests, dailyChallenges, totalLessonsCompleted]
   );
 
   // ── completeQuiz ──────────────────────────────────────────────────────────
   const completeQuiz = useCallback(
     async (questId: string, score: number): Promise<{ pointsEarned: number }> => {
       const basePoints   = 200;
-      const pointsEarned = Math.round(basePoints * (score / 100));
-      const currentPoints = useLearningStore.getState().totalPoints;
-      setTotalPoints(currentPoints + pointsEarned);
+      const pointsEarned = Math.round(basePoints * (Math.min(100, Math.max(0, score)) / 100));
+      await addLearningPoints(pointsEarned);
       return { pointsEarned };
     },
-    [setTotalPoints]
+    []
   );
 
   // ── Getters ───────────────────────────────────────────────────────────────
@@ -403,17 +624,19 @@ export function useLearningSystem() {
 
       if (lessonId) {
         const lesson = quest.lessons.find((l) => l.id === lessonId);
+        const points = lesson?.rewards?.points ?? 100;
         return {
-          points: lesson?.rewards?.points ?? 100,
-          coins:  lesson?.rewards?.coins  ?? 1000,
-          wlc:    lesson?.rewards?.wlc    ?? 0,
+          points,
+          coins: points * POINTS_TO_COINS_RATE,
+          wlc: Math.floor(points / POINTS_TO_WLC_RATE),
         };
       }
 
+      const points = quest.rewards?.points ?? 500;
       return {
-        points: quest.rewards?.points ?? 500,
-        coins:  quest.rewards?.coins  ?? 5000,
-        wlc:    quest.rewards?.wlc    ?? 5,
+        points,
+        coins: points * POINTS_TO_COINS_RATE,
+        wlc: Math.floor(points / POINTS_TO_WLC_RATE),
       };
     },
     [quests]
@@ -424,6 +647,7 @@ export function useLearningSystem() {
     quests,
     dailyChallenges,
     streakDays,
+    isLoading,
     totalLessonsCompleted,
     totalPoints,
     completeLesson,

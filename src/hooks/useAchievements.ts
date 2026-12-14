@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Achievement } from '@/src/types/game';
+import { addLearningPoints } from '@/src/hooks/Learningstore';
 
 const ACHIEVEMENTS_STORAGE_KEY = '@wallnance_achievements';
 
@@ -145,6 +146,7 @@ export function useAchievements() {
       updateStats(updatedAchievements);
     } catch (error) {
       console.error('Error saving achievements:', error);
+      throw error;
     }
   };
 
@@ -208,12 +210,30 @@ export function useAchievements() {
       return achievement;
     });
     
-    await saveAchievements(updatedAchievements);
-    
     // Return newly unlocked achievements for notification
     const newlyUnlocked = updatedAchievements.filter((achievement, index) => 
       achievement.unlocked && !achievements[index].unlocked
     );
+
+    const pointsReward = newlyUnlocked.reduce(
+      (total, achievement) =>
+        total + (achievement.reward.type === 'points' ? achievement.reward.amount : 0),
+      0
+    );
+    if (pointsReward > 0) await addLearningPoints(pointsReward);
+
+    try {
+      await saveAchievements(updatedAchievements);
+    } catch (error) {
+      if (pointsReward > 0) {
+        try {
+          await addLearningPoints(-pointsReward);
+        } catch (rollbackError) {
+          console.error('Failed to restore points after achievement save error:', rollbackError);
+        }
+      }
+      throw error;
+    }
     
     return newlyUnlocked;
   };
