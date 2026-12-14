@@ -30,6 +30,7 @@ interface Coin {
   low_24h?: number;
   total_volume?: number;
   historyType?: 'coin' | 'stock';
+  stripeIndex?: number;
 }
 
 const formatMoney = (num: number): string => {
@@ -226,23 +227,24 @@ export default function MarketScreen() {
       <Pressable
         key={coin.id}
         onPress={() => handleCoinPress(coin)}
-        style={[
+        style={({ pressed, hovered }) => [
           styles.coinCardBase,
           isWide ? styles.coinCardWide : styles.coinCardNarrow,
-          { backgroundColor: Colors.card },
-          isSmallScreen && styles.coinCardSmall
+          {
+            backgroundColor: pressed || hovered
+              ? Colors.secondary[50]
+              : isWide && (coin.stripeIndex ?? 0) % 2 === 1
+                ? Colors.background
+                : Colors.card,
+            borderColor: Colors.border,
+          },
+          isSmallScreen && styles.coinCardSmall,
         ]}
       >
         {isWide ? (
           <>
             {/* Name Column - Enhanced with better spacing */}
             <View style={styles.nameColumn}>
-              <View style={styles.statusIndicator}>
-                <View style={[
-                  styles.statusDot,
-                  { backgroundColor: coin.change >= 0 ? Colors.success[500] : Colors.error[500] }
-                ]} />
-              </View>
               <Text style={[styles.coinEmoji, isSmallScreen && styles.coinEmojiSmall]}>
                 {coin.emoji}
               </Text>
@@ -297,10 +299,6 @@ export default function MarketScreen() {
           <>
             {/* Mobile Layout - Enhanced */}
             <View style={styles.mobileHeader}>
-              <View style={[
-                styles.statusDot,
-                { backgroundColor: coin.change >= 0 ? Colors.success[500] : Colors.error[500] }
-              ]} />
               <Text style={[styles.coinEmoji, isSmallScreen && styles.coinEmojiSmall]}>
                 {coin.emoji}
               </Text>
@@ -541,14 +539,14 @@ export default function MarketScreen() {
               </View>
             )}
             
-            <View style={styles.coinList}>
+            <View style={[styles.coinList, !isWide && styles.coinListNarrow]}>
               {(() => {
                 const filteredTokens = marketPrices.filter(
                   coin => selectedCategory === 'All' || (coin.category === selectedCategory)
                 );
                 return filteredTokens
                   .sort((a, b) => b.price - a.price)
-                  .map((coin) => renderCoinCard({
+                  .map((coin, stripeIndex) => renderCoinCard({
                         id: String(coin.id ?? ''),
                         name: coin.name,
                         emoji: coin.emoji ?? '🪙',
@@ -559,6 +557,7 @@ export default function MarketScreen() {
                         high_24h: coin.high24h,
                         low_24h: coin.low24h,
                         total_volume: coin.total_volume,
+                        stripeIndex,
                       }));
               })()}
             </View>
@@ -612,9 +611,9 @@ export default function MarketScreen() {
               </View>
             )}
             
-            <View style={styles.coinList}>
+            <View style={[styles.coinList, !isWide && styles.coinListNarrow]}>
               {companyShares && companyShares.length > 0 ? (
-                companyShares.map((share) => renderCoinCard({
+                companyShares.map((share, stripeIndex) => renderCoinCard({
                       id: String(share.id ?? ''),
                       name: share.name,
                       ticker: share.ticker ?? '',
@@ -624,6 +623,7 @@ export default function MarketScreen() {
                       changePeriod: 'move',
                       high_24h: share.high24h,
                       low_24h: share.low24h,
+                      stripeIndex,
                     }))
               ) : companyShares ? (
                 <Text style={[styles.noDataText, isSmallScreen && styles.noDataTextSmall]}>
@@ -1166,11 +1166,19 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     overflow: 'hidden',
     ...Layout.shadows.small,
   },
+  coinListNarrow: {
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    overflow: 'visible',
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
+  },
   coinCardBase: {
     paddingVertical: 16,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
-    borderColor: Colors.neutral[100],
+    borderColor: Colors.border,
   },
   coinCardSmall: {
     paddingVertical: 12,
@@ -1186,15 +1194,9 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   coinCardNarrow: {
     flexDirection: 'column',
     alignItems: 'stretch',
-  },
-  // Status indicator
-  statusIndicator: {
-    marginRight: 8,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    marginBottom: Layout.spacing.sm,
+    borderWidth: 1,
+    borderRadius: Layout.borderRadius.md,
   },
   // Coin display elements
   coinEmoji: {

@@ -3,7 +3,7 @@
 
 🐾 Added Mochi's animated tutorial dialogue with an original retro pixel voice effect that follows the Sound Effects setting.
 
-🎄 Added a December-only Winter Festival with gentle snowfall on Home and Events, a soft-volume seasonal Silent Night soundtrack controlled by the Music setting, daily ornament challenges, and a one-time festive badge plus 2,500-coin gift. The seasonal effects and music automatically switch off after December, including when the app remains open across New Year.
+🎄 Added a December-only Winter Festival with gentle snowfall on Home and Events, two soft holiday music loops controlled by the Music setting (Jingle Bells/Silent Night instrumentals and an original Wallnance theme with companion lyrics), daily ornament challenges, and a one-time festive badge plus 2,500-coin gift. The seasonal effects and music automatically switch off after December, including when the app remains open across New Year.
 
 🕰️ Standardized the visible calendar and date resets around the player's local time: the accelerated decorative game clock is replaced with the local date, daily challenges roll over at local midnight, and daily/monthly tracking uses the same local calendar.
 

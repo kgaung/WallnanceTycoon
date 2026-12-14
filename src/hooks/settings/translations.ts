@@ -542,6 +542,7 @@ const BURMESE_TRANSLATIONS: Record<string, string> = {
   'Claim 1 ornament for each completed daily mission. Collect 5 ornaments to unlock the winter gift.':
     'ပြီးမြောက်သော နေ့စဉ်တာဝန်တစ်ခုစီအတွက် အလှဆင်ပစ္စည်း ၁ ခု ရယူပါ။ အလှဆင်ပစ္စည်း ၅ ခု စုဆောင်းပြီး ဆောင်းရာသီလက်ဆောင်ကို ဖွင့်ပါ။',
   'A gift from Mochi': 'Mochi ထံမှ လက်ဆောင်',
+  "Two soft holiday loops follow your Music setting, including Mochi's original theme.": 'နူးညံ့သော အားလပ်ရက်တေးသွား ၂ ပုဒ်ကို သင့်တေးဂီတဆက်တင်အတိုင်း ဖွင့်ပါမည်။ Mochi အတွက် မူရင်းတေးသွားလည်း ပါဝင်ပါသည်။',
   '5 ornaments': 'အလှဆင်ပစ္စည်း ၅ ခု',
   'Fill the sleigh': 'လက်ဆောင်လှည်းကို ဖြည့်ပါ',
   'Complete 3 trades today': 'ယနေ့ အရောင်းအဝယ် ၃ ကြိမ် ပြုလုပ်ပါ',

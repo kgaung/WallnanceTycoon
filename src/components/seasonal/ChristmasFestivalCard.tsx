@@ -126,7 +126,7 @@ export default function ChristmasFestivalCard({
       <View style={styles.musicNote}>
         <Music2 size={15} color={Colors.primary[700]} />
         <Text style={styles.musicNoteText}>
-          Original winter music follows your Music setting.
+          Two soft holiday loops follow your Music setting, including Mochi's original theme.
         </Text>
       </View>
 

@@ -1,15 +1,17 @@
 import { StyleSheet, View } from 'react-native';
 import { Users } from 'lucide-react-native';
 import Text from '@/src/components/LocalizedText';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
 import Layout from '@/src/constants/Layout';
 import PixelInvestorCharacter from './PixelInvestorCharacter';
 import { useInvestorActivity } from '@/src/hooks/market/investorActivity';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 
 const formatOrderAmount = (amount: number): string =>
   amount >= 100_000 ? `$${(amount / 1000).toFixed(0)}K` : `$${(amount / 1000).toFixed(1)}K`;
 
 export default function InvestorActivity() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const latestOrder = useInvestorActivity();
 
   return (
@@ -51,7 +53,7 @@ export default function InvestorActivity() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   card: {
     marginBottom: Layout.spacing.md,
     padding: Layout.spacing.md,
@@ -66,15 +68,15 @@ const styles = StyleSheet.create({
   title: { color: Colors.text, fontFamily: 'Nunito-Bold', fontSize: 14 },
   liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: Colors.success[50] },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.success[600] },
-  liveText: { color: Colors.success[700], fontFamily: 'Nunito-Bold', fontSize: 9, letterSpacing: 0.6 },
+  liveText: { color: Colors.success[700], fontFamily: 'Nunito-Bold', fontSize: 10, letterSpacing: 0.5 },
   orderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, padding: 9, borderRadius: Layout.borderRadius.md, backgroundColor: Colors.background },
   orderCopy: { flex: 1, minWidth: 0 },
-  investorName: { color: Colors.text, fontFamily: 'Nunito-Bold', fontSize: 11 },
-  orderDescription: { marginTop: 2, color: Colors.textSecondary, fontFamily: 'Nunito-Regular', fontSize: 11 },
-  orderMeta: { marginTop: 2, color: Colors.primary[700], fontFamily: 'Nunito-SemiBold', fontSize: 10 },
+  investorName: { color: Colors.text, fontFamily: 'Nunito-Bold', fontSize: 12 },
+  orderDescription: { marginTop: 2, color: Colors.textSecondary, fontFamily: 'Nunito-Regular', fontSize: 12 },
+  orderMeta: { marginTop: 2, color: Colors.primary[700], fontFamily: 'Nunito-SemiBold', fontSize: 11 },
   sideBadge: { paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8 },
   buyBadge: { backgroundColor: Colors.success[50] },
   sellBadge: { backgroundColor: Colors.error[50] },
-  sideText: { fontFamily: 'Nunito-Bold', fontSize: 9 },
-  waitingText: { marginTop: 14, color: Colors.textSecondary, fontFamily: 'Nunito-Regular', fontSize: 11 },
+  sideText: { fontFamily: 'Nunito-Bold', fontSize: 10 },
+  waitingText: { marginTop: 14, color: Colors.textSecondary, fontFamily: 'Nunito-Regular', fontSize: 12 },
 });

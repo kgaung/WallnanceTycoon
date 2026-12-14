@@ -106,11 +106,11 @@ export const Colors = {
   },
   
   // Warm linen surfaces
-  background: '#F6F1E7',
-  card: '#FFFCF5',
-  text: '#352D26',
-  textSecondary: '#75685B',
-  border: '#E8DECE',
+  background: '#EFE8DA',
+  card: '#F7F1E5',
+  text: '#3B3229',
+  textSecondary: '#716454',
+  border: '#DED2BF',
   notification: '#C95F4A',
 };
 

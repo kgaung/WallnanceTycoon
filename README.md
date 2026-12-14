@@ -1,130 +1,83 @@
 ![Wallnance Tycoon Banner](https://github.com/user-attachments/assets/9a7cda6a-1c5a-4377-bdc1-d9951c85d524)
 
-# 💸 Wallnance Tycoon 📈
+# Wallnance Tycoon
 
-**Wallnance Tycoon** is a real-time, API-connected trading simulation game built with **Expo** and **React Native**. Buy meme coins, grow your portfolio, dominate the market, and unlock in-game perks — all while learning finance like a boss.
+Wallnance Tycoon is a cozy, single-player financial-literacy and market simulation game built with Expo and React Native. Explore a garden-inspired market, trade fictional assets, grow a portfolio, complete lessons and challenges, and follow the market with help from Mochi and a cast of pixel-art investors.
 
----
+> **Simulation only:** Wallnance Tycoon does not execute real trades or provide investment advice. Some coin prices use external market references; other assets and all player trades are simulated. No real money or cryptocurrency is required.
 
-## ✨ Features
+## Features
 
-- 🧉 **Live Market** – Trade real-time crypto tokens with dynamic API integration  
-- 📉 **Animated Market Charts** – See sparkline and historical trends with flair  
-- 💼 **Player Portfolio** – Track your assets, gains/losses, and performance  
-- 🧠 **Smart Trading** – React to market swings, filter assets, and stay sharp  
-- 🧾 **WLC Token Integration** – Stablecoin with perks, unlocks, and whitepaper  
-- 🎮 **Immersive UI** – Real-world exchange vibe with sleek modal & responsive design  
-- 🐱 **Mochi's Tutorial** – A replayable pixel-cat guide with animated dialogue and retro voice blips controlled in Settings
-- 🎄 **Winter Festival** – December snowfall, an original seasonal instrumental, and daily ornament challenges with a festive reward
-- 🔍 **Sorting & Filtering** – Sort by price, volume, change %, and more  
-- 📊 **Performance Badge** – Daily/30-day P&L and pie chart for asset distribution  
-- 🤖 **Bot Traders** – (Coming soon) AI players with evolving strategies  
+- **Market and portfolio:** Browse fictional coins and company stocks, view price charts and saved history, trade with in-game cash, and review portfolio performance and trade activity.
+- **Market data:** A selection of coin prices can use CoinGecko market references. Other assets use the local market simulation, which continues if the data service is unavailable. Market listings identify reference data and simulated movement.
+- **NPC investor activity:** Six pixel-art investor characters place simulated orders in response to coin trends. One recent order appears in the Market activity card and can slightly affect simulated coin prices; NPCs never use the player's funds. Orders occur on a real-time interval.
+- **Learning and progression:** Six learning quests with 21 lessons, daily challenges, points, in-game cash rewards, achievements, and a points-to-WLC exchange.
+- **Events:** Live and upcoming market events, daily challenges, and a December-only Winter Festival with snowfall, two soft holiday music loops, ornament challenges, and a one-time gift.
+- **Player profile:** Change the player name and select a locally saved pixel-art avatar.
+- **Mochi's tutorial:** A replayable animated pixel-cat walkthrough with dialogue and voice sounds controlled by the Sound Effects setting.
+- **Languages:** English, Spanish, French, and Myanmar Unicode (Burmese). Burmese translations cover core screens and learning content; untranslated text falls back to English.
+- **Settings:** Music and sound controls, notifications, haptic feedback, dark mode, language selection, and other gameplay preferences.
 
----
+## Currencies
 
-## 🚀 Setup & Installation
+- **Cash** is the main in-game currency used for simulated trades.
+- **Learning points** are earned through lessons and challenges.
+- **WLC (Wallnance Coin)** is an in-game wallet balance. Players can exchange learning points for WLC. A WLC shop or real-money purchase flow is not currently available; WLC has no real-world value in this game.
+
+## Time and saves
+
+The app uses the device's local calendar for daily challenge and daily/monthly reset dates. Events and market/NPC activity use real elapsed time. Player profiles, settings, market state, and game progress are saved locally on the device/browser using AsyncStorage; there is no server-backed multiplayer or cross-device save system.
+
+## Getting started
+
+### Requirements
+
+- Node.js and npm
+- Expo SDK 53-compatible development environment
+
+### Install and run
 
 ```bash
-git clone https://github.com/Azyura203/WallnanceTycoon.git
+git clone https://github.com/kgaung/WallnanceTycoon.git
 cd WallnanceTycoon
 npm install
-npx expo start
+npm run dev
 ```
 
-**Requirements**
-- Node.js & npm
-- Expo CLI (`npm install -g expo-cli`)
-- React Native 0.79.3, Expo SDK 53+
-- Expo Go (iOS/Android) for mobile preview
-
----
-
-## 📌 Gameplay Highlights
-
-- 💸 **Trade Fun Coins**: CrypTofu, BitRice, SoyETH, and more  
-- 📈 **Track Real Trends**: API-driven token data with visual charts  
-- 🎯 **Invest Smart**: Time entries, observe trends, watch your net worth grow  
-- 🔐 **Auto Save & Auth**: Save your game and come back anytime  
-- 🏰 **Real-Use Perks**: WLC token unlocks in-game subscriptions & bonuses  
-- 🧳 **WLC Whitepaper**: Read the full whitepaper in-game via sleek modal  
-
----
-
-## 📁 Project Structure
-
-```
-/project
-│
-├── app/                  # Screens & UI views
-├── components/           # Buttons, Cards, Modals
-├── lib/                  # Custom hooks & logic
-├── store/                # Zustand store
-├── assets/               # Icons & images
-└── utils/                # Helpers & tools
-```
-
----
-
-## 🌟 Roadmap
-
-- 🧠 AI Competitors (Simulated bot trading)  
-- 🌍 Real-time multiplayer market  
-- 🎟️ Voucher redemption system  
-- 🎨 Skins: Gothic, Retro, Minimal, more  
-- 📓 Weekly P&L Reports  
-- 📱 Mobile-first polish & optimizations  
-
----
-
-## 🐛 Known Issues
-
-- Floating point issues on some tokens (being rounded)  
-- Placeholder charts may render outside card bounds  
-- Certain components still lack full mobile responsiveness  
-
----
-
-## 🌐 Web Deployment
-
-Want to try it on web?
+To restart Expo with a clean Metro cache:
 
 ```bash
-npm run build:web
+npm run dev:clean
 ```
 
-Then upload the `dist/` folder to Vercel or Netlify.
+## Build and checks
+
+```bash
+npm run build:web  # Export the web app to dist/
+npm run lint       # Run Expo lint
+```
+
+For a local web preview after building, run `npm run preview`.
+
+## Project structure
+
+```text
+app/                  Expo Router screens and navigation
+src/components/       Shared UI, charts, learning, market, and tutorial components
+src/hooks/            Market, finance, learning, settings, and progression logic
+src/constants/        Theme, layout, and seasonal constants
+src/assets/           Audio and image assets
+utils/                Persistence and shared utilities
+```
+
+## Current scope and future ideas
+
+The game is currently a local single-player simulation. Competitor AI difficulty is marked **Coming Soon** and does not affect gameplay. Potential future work includes a WLC spending loop, richer investor behavior, weekly market reports, and optional social features; these are not currently available.
+
+## Contributing
+
+Ideas and contributions for lessons, market events, accessibility, localization, and UI improvements are welcome. Please describe the change and its gameplay impact when opening an issue or pull request.
 
 ---
 
-## 🤝 Contributing
-
-We welcome:
-- 💡 New token ideas  
-- 🎨 UI tweaks & themes  
-- 🧠 Market logic suggestions  
-
----
-
-## 👑 Creator’s Note
-
-Wallnance Tycoon isn't just a game — it’s a playground for financial literacy. Gamify the grind. Flip coins. Think smart.
-Wallnance Tycoon isn't just a game — it’s a playground for financial literacy. Gamify the grind. Flip coins. Think smart.
-
-**Start Poor. Stay Smart. Get Rich.**  
-Built with 🔥 by Kane — [@kanedev](https://github.com/Azyura203)
-
----
-
-## 📷 Screenshots
-
-Coming soon — show off your portfolio or UI and help this project shine!
-
----
-
-## 🧠 Tech Stack
-
-- React Native + Expo  
-- Zustand for state management  
-- Custom Hooks  
-- Tailwind-style classes  
-- React Navigation
+**Start Poor. Stay Smart. Get Rich.**

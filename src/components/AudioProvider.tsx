@@ -1,7 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useSettings } from '@/src/hooks/settings/useSettings';
 import { isChristmasSeason } from '@/src/constants/seasonal';
+
+const WINTER_MUSIC_TRACKS = [
+  require('@/src/assets/audio/Save-Me-Pie.mp3'),
+  require('@/src/assets/audio/silent-night-hww.ogg'),
+  require('@/src/assets/audio/wallnance-winter-theme.wav'),
+];
 
 interface AudioControls {
   playSoundEffect: () => void;
@@ -14,17 +20,29 @@ const AudioControlsContext = createContext<AudioControls | null>(null);
 export function AudioProvider({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
   const [now, setNow] = useState(() => new Date());
+  const [winterTrackIndex, setWinterTrackIndex] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const musicSource = isChristmasSeason(now)
-    ? require('@/src/assets/audio/silent-night-hww.ogg')
+  const isWinterSeason = isChristmasSeason(now);
+  const musicSource = isWinterSeason
+    ? WINTER_MUSIC_TRACKS[winterTrackIndex]
     : require('@/src/assets/audio/cozy-garden-loop.wav');
   const musicPlayer = useAudioPlayer(musicSource);
+  const musicStatus = useAudioPlayerStatus(musicPlayer);
   const soundPlayer = useAudioPlayer(require('@/src/assets/audio/soft-click.wav'));
   const talkPlayer = useAudioPlayer(require('@/src/assets/audio/mochi-talk.wav'));
   const [audioModeReady, setAudioModeReady] = useState(false);
+
+  useEffect(() => {
+    if (!isWinterSeason) setWinterTrackIndex(0);
+  }, [isWinterSeason]);
+
+  useEffect(() => {
+    if (!isWinterSeason || !settings.musicEnabled || !musicStatus.didJustFinish) return;
+    setWinterTrackIndex((index) => (index + 1) % WINTER_MUSIC_TRACKS.length);
+  }, [isWinterSeason, musicStatus.didJustFinish, settings.musicEnabled]);
 
   const setMusicEnabled = useCallback((enabled: boolean) => {
     try {
@@ -54,8 +72,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!audioModeReady) return;
 
-    musicPlayer.loop = true;
-    musicPlayer.volume = isChristmasSeason(now) ? 0.04 : 0.1;
+    musicPlayer.loop = !isWinterSeason;
+    musicPlayer.volume = isWinterSeason ? 0.04 : 0.1;
 
     if (settings.musicEnabled) {
       setMusicEnabled(true);
@@ -64,7 +82,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     }
 
     return () => musicPlayer.pause();
-  }, [audioModeReady, musicPlayer, now, settings.musicEnabled, setMusicEnabled]);
+  }, [audioModeReady, isWinterSeason, musicPlayer, settings.musicEnabled, setMusicEnabled]);
 
   const playSoundEffect = useCallback(() => {
     if (!settings.soundEnabled) return;
