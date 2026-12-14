@@ -1,4 +1,17 @@
 📦 Wallnance Tycoon – Changelog
+[v1.8.0] - 2026-12-14
+🎉 Settings & Personalization
+
+🌙 App-wide dark mode with settings colors that update immediately and persist across launches.
+
+🌐 English, Spanish, and French translations for the app interface and navigation.
+
+🎵 Added original ambient background music and a soft UI click sound, both controlled by the audio settings.
+
+💾 Fixed settings initialization so saved preferences load at startup; added a confirmed Reset Settings action.
+
+📱 Updated the app version to 1.8.0 and incremented iOS/Android build numbers.
+
 [v1.7.3] - 2026-06-04
 🐛 Bug Fixes – Learn & Earn Exchange System
 This patch resolves a critical bug where the Exchange Points → WLC button appeared to work (UI changed, "Processing…" showed) but no actual data was updated — points were never deducted and WLC was never reliably credited.

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Modal, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Modal, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { X, CircleCheck as CheckCircle, Clock, BookOpen } from 'lucide-react-native';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { LearningLesson } from '@/src/types/game';
 import GameButton from '@/src/components/buttons/GameButton';
@@ -14,6 +16,7 @@ interface Props {
 }
 
 export default function LessonModal({ lesson, visible, onClose, onComplete }: Props) {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
   
@@ -158,7 +161,7 @@ export default function LessonModal({ lesson, visible, onClose, onComplete }: Pr
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   modalContainer: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.5)',

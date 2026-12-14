@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { User, Trophy, TrendingUp, BookOpen, Calendar, Award, Star, Target } from 'lucide-react-native';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useAchievements } from '@/src/hooks/useAchievements';
@@ -10,6 +12,7 @@ import { useCompanyName } from '@/src/hooks/useCompanyName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function ProfileScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
   const isTablet = width >= 768;
@@ -360,7 +363,7 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

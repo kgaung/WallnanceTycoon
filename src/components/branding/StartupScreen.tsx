@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
-  Text,
   TextInput,
   StyleSheet,
   Animated,
@@ -10,9 +9,11 @@ import {
   ScrollView,
   TouchableOpacity
 } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { router } from 'expo-router';
-import Colors from '../../constants/Colors';
+import BaseColors from '../../constants/Colors';
 import Layout from '../../constants/Layout';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import GameLogo from './GameLogo';
 import GameButton from '../buttons/GameButton';
 import { useCompanyName } from '../../hooks/useCompanyName';
@@ -21,6 +22,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const PLAYER_NAMES_KEY = '@wallnance_player_names';
 
 export default function StartupScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [nameError, setNameError] = useState('');
   const [previousPlayers, setPreviousPlayers] = useState<string[]>([]);
@@ -193,7 +195,7 @@ export default function StartupScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

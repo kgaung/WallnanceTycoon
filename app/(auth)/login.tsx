@@ -1,5 +1,7 @@
-import { StyleSheet, View, TouchableOpacity, Text } from 'react-native';
-import Colors from '@/src/constants/Colors';
+import { StyleSheet, View, TouchableOpacity } from 'react-native';
+import Text from '@/src/components/LocalizedText';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import StartupScreen from '@/src/components/branding/StartupScreen';
 import { LinearGradient } from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,6 +11,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback } from 'react';
 
 export default function LoginScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const [hasSave, setHasSave] = useState(false);
   const [playerName, setPlayerName] = useState('');
   const router = useRouter();
@@ -84,7 +87,7 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

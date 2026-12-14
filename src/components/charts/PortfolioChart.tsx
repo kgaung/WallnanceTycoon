@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions, Dimensions, useColorScheme } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, useWindowDimensions, Dimensions, useColorScheme } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { PieChart, LineChart } from 'react-native-chart-kit';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 
 interface PortfolioAsset {
@@ -37,6 +39,7 @@ export default function PortfolioChart({
   isMediumScreen = false,
   isTablet = false,
 }: PortfolioChartProps) {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   // Responsive chart sizing using window dimensions
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const containerPadding = isSmallScreen ? 32 : isTablet ? 64 : 48;
@@ -621,7 +624,7 @@ export default function PortfolioChart({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     backgroundColor: Colors.card,
     borderRadius: Layout.borderRadius.lg,

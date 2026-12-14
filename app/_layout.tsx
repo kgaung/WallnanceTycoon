@@ -1,19 +1,24 @@
 console.log("Loading: app/_layout.tsx");
 
-import { useEffect, useCallback } from 'react';
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold } from '@expo-google-fonts/nunito';
-import { View, ActivityIndicator, StyleSheet, Text } from 'react-native';
-import Colors from '@/src/constants/Colors';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import Text from '@/src/components/LocalizedText';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSettings } from '@/src/hooks/settings/useSettings';
+import { AudioProvider } from '@/src/components/AudioProvider';
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   // useFrameworkReady();
   // Load fonts
   const [fontsLoaded, fontError] = useFonts({
@@ -22,7 +27,7 @@ export default function RootLayout() {
     'Nunito-Bold': Nunito_700Bold,
   });
 
-  const { initSettings } = useSettings();
+  const { settings, initSettings, isLoading: settingsLoading } = useSettings();
 
   useEffect(() => {
     if (fontsLoaded || fontError) {
@@ -42,7 +47,7 @@ export default function RootLayout() {
     );
   }
 
-  if (!fontsLoaded && !fontError) {
+  if ((!fontsLoaded || settingsLoading) && !fontError) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.primary[500]} />
@@ -51,19 +56,21 @@ export default function RootLayout() {
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="+not-found" />
-      </Stack>
-      <StatusBar style="auto" />
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: Colors.background }}>
+      <AudioProvider>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="+not-found" />
+        </Stack>
+        <StatusBar style={settings.darkMode ? 'light' : 'dark'} />
+      </AudioProvider>
     </GestureHandlerRootView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -84,17 +91,3 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 });
-
-function useSettings(): { initSettings: () => Promise<void> } {
-  const initSettings = useCallback(async () => {
-    try {
-      // Initialize or restore persisted settings here.
-      // This is a placeholder for app-specific settings initialization.
-      console.log('Initializing app settings.');
-    } catch (error) {
-      console.warn('Failed to initialize settings', error);
-    }
-  }, []);
-
-  return { initSettings };
-}

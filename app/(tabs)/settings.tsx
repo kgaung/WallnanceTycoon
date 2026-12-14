@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, TextInput, useWindowDimensions, Switch, Alert } from 'react-native';
-import Colors from '@/src/constants/Colors';
+import { View, StyleSheet, ScrollView, TouchableOpacity, Modal, TextInput, useWindowDimensions, Switch, Alert } from 'react-native';
+import Text from '@/src/components/LocalizedText';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, X, Users, Vibrate, Moon, Globe, Save } from 'lucide-react-native';
 import GameButton from '@/src/components/buttons/GameButton';
 import { useRouter } from 'expo-router';
 import { useSettings } from '@/src/hooks/settings/useSettings';
+import { useTranslation } from '@/src/hooks/settings/translations';
+import { useMusicControl } from '@/src/components/AudioProvider';
 
 export default function SettingsScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
@@ -19,15 +24,17 @@ export default function SettingsScreen() {
   const [editingField, setEditingField] = useState<'profile' | null>(null);
   const [tempInputValue, setTempInputValue] = useState('');
   const { settings, updateSetting, resetSettings } = useSettings();
+  const t = useTranslation();
+  const setMusicEnabled = useMusicControl();
 
   const handleResetProgress = () => {
     Alert.alert(
-      'Reset Progress',
-      'Are you sure you want to reset all your game progress? This action cannot be undone.',
+      t('Reset Progress'),
+      t('Reset Progress alert'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('Cancel'), style: 'cancel' },
         {
-          text: 'Reset',
+          text: t('Reset'),
           style: 'destructive',
           onPress: async () => {
             try {
@@ -41,9 +48,9 @@ export default function SettingsScreen() {
                 key.includes('learning')
               );
               await AsyncStorage.multiRemove(gameKeys);
-              Alert.alert('Success', 'Game progress has been reset. Please restart the app.');
+              Alert.alert(t('Success'), t('Game progress has been reset. Please restart the app.'));
             } catch (error) {
-              Alert.alert('Error', 'Failed to reset progress. Please try again.');
+              Alert.alert(t('Error'), t('Failed to reset progress. Please try again.'));
             }
           },
         },
@@ -51,8 +58,49 @@ export default function SettingsScreen() {
     );
   };
 
+  const persistSetting = async <K extends keyof typeof settings>(
+    key: K,
+    value: (typeof settings)[K]
+  ) => {
+    try {
+      await updateSetting(key, value);
+      return true;
+    } catch {
+      Alert.alert(t('Error'), t('Unable to save this setting. Please try again.'));
+      return false;
+    }
+  };
+
   const toggleSwitch = (key: keyof typeof settings, value: boolean) => {
-    updateSetting(key, value);
+    void persistSetting(key, value);
+  };
+
+  const toggleMusic = (value: boolean) => {
+    setMusicEnabled(value);
+    void persistSetting('musicEnabled', value).then((saved) => {
+      if (!saved) setMusicEnabled(settings.musicEnabled);
+    });
+  };
+
+  const handleResetSettings = () => {
+    Alert.alert(
+      t('Reset Settings'),
+      t('Restore all settings to their default values?'),
+      [
+        { text: t('Cancel'), style: 'cancel' },
+        {
+          text: t('Reset'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await resetSettings();
+            } catch {
+              Alert.alert(t('Error'), t('Unable to reset settings. Please try again.'));
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -111,7 +159,7 @@ export default function SettingsScreen() {
             </View>
             <Switch
               value={settings.musicEnabled}
-              onValueChange={(value) => toggleSwitch('musicEnabled', value)}
+              onValueChange={toggleMusic}
               trackColor={{ false: Colors.neutral[300], true: Colors.primary[400] }}
               thumbColor={settings.musicEnabled ? Colors.primary[600] : Colors.neutral[100]}
             />
@@ -165,7 +213,7 @@ export default function SettingsScreen() {
               const levels: Array<'Low' | 'Medium' | 'High'> = ['Low', 'Medium', 'High'];
               const currentIndex = levels.indexOf(settings.competitorAI);
               const nextLevel = levels[(currentIndex + 1) % levels.length];
-              updateSetting('competitorAI', nextLevel);
+              void persistSetting('competitorAI', nextLevel);
             }}
           >
             <View style={styles.settingLeft}>
@@ -219,10 +267,9 @@ export default function SettingsScreen() {
             style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
             onPress={() => {
               const languages: Array<'en' | 'es' | 'fr'> = ['en', 'es', 'fr'];
-              const languageNames = { en: 'English', es: 'Español', fr: 'Français' };
               const currentIndex = languages.indexOf(settings.language);
               const nextLang = languages[(currentIndex + 1) % languages.length];
-              updateSetting('language', nextLang);
+              void persistSetting('language', nextLang);
             }}
           >
             <View style={styles.settingLeft}>
@@ -268,6 +315,18 @@ export default function SettingsScreen() {
               <RefreshCw size={isSmallScreen ? 16 : 20} color={Colors.error[600]} />
               <Text style={[styles.settingLabel, { color: Colors.error[600] }, isSmallScreen && styles.settingLabelSmall]}>
                 Reset Progress
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
+            onPress={handleResetSettings}
+          >
+            <View style={styles.settingLeft}>
+              <RefreshCw size={isSmallScreen ? 16 : 20} color={Colors.neutral[600]} />
+              <Text style={[styles.settingLabel, isSmallScreen && styles.settingLabelSmall]}>
+                Reset Settings
               </Text>
             </View>
           </TouchableOpacity>
@@ -323,7 +382,7 @@ export default function SettingsScreen() {
 
         <View style={[styles.versionContainer, isSmallScreen && styles.versionContainerSmall]}>
           <Text style={[styles.versionText, isSmallScreen && styles.versionTextSmall]}>
-            Version 1.7.1
+            Version 1.8.0
           </Text>
         </View>
       </ScrollView>
@@ -344,7 +403,7 @@ export default function SettingsScreen() {
               <TextInput
                 value={tempInputValue}
                 onChangeText={setTempInputValue}
-                placeholder="Enter your username"
+                placeholder={t('Enter your username')}
                 placeholderTextColor={Colors.neutral[400]}
                 style={[styles.input, isSmallScreen && styles.inputSmall]}
               />
@@ -436,7 +495,7 @@ export default function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

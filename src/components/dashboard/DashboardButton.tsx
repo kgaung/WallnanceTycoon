@@ -1,6 +1,8 @@
 import React from 'react';
-import { Pressable, Text, StyleSheet, useWindowDimensions } from 'react-native';
-import Colors from '@/src/constants/Colors';
+import { Pressable, StyleSheet, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 
 interface Props {
@@ -10,6 +12,7 @@ interface Props {
 }
 
 export default function DashboardButton({ icon: Icon, label, onPress }: Props) {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
 
@@ -21,7 +24,7 @@ export default function DashboardButton({ icon: Icon, label, onPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   button: {
     flex: 1,
     minWidth: 140,

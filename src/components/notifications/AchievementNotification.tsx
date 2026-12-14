@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, Animated, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { Trophy } from 'lucide-react-native';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { Achievement } from '@/src/types/game';
 
@@ -12,6 +14,7 @@ interface Props {
 }
 
 export default function AchievementNotification({ achievement, visible, onHide }: Props) {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
   
@@ -102,7 +105,7 @@ export default function AchievementNotification({ achievement, visible, onHide }
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     position: 'absolute',
     top: 60,

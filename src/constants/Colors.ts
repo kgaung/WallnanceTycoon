@@ -115,4 +115,44 @@ export const Colors = {
   notification: '#ef4444',
 };
 
+type ColorScale = Record<50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900, string>;
+
+const invertScale = (scale: ColorScale): ColorScale => ({
+  50: scale[900],
+  100: scale[800],
+  200: scale[700],
+  300: scale[600],
+  400: scale[500],
+  500: scale[400],
+  600: scale[300],
+  700: scale[200],
+  800: scale[100],
+  900: scale[50],
+});
+
+export function getThemeColors(darkMode: boolean) {
+  if (!darkMode) return Colors;
+
+  const primary = invertScale(Colors.primary);
+  return {
+    ...Colors,
+    primary,
+    secondary: invertScale(Colors.secondary),
+    accent: invertScale(Colors.accent),
+    success: invertScale(Colors.success),
+    warning: invertScale(Colors.warning),
+    error: invertScale(Colors.error),
+    neutral: invertScale(Colors.neutral),
+    buttons: {
+      start: Colors.buttons.start,
+      howToPlay: primary[300],
+    },
+    background: '#17151f',
+    card: '#24212e',
+    text: '#f5f3ff',
+    border: '#443a5c',
+    notification: Colors.notification,
+  };
+}
+
 export default Colors;

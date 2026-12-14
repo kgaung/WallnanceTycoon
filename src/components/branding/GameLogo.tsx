@@ -1,9 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import Colors from '../../constants/Colors';
+import { View, StyleSheet } from 'react-native';
+import Text from '@/src/components/LocalizedText';
+import BaseColors from '../../constants/Colors';
 import Layout from '../../constants/Layout';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 
 export default function GameLogo() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   return (
     <View style={styles.container}>
       <Text style={styles.logoTitle}>🚀 WALLNANCE</Text>
@@ -12,7 +15,7 @@ export default function GameLogo() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',

@@ -1,9 +1,12 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 
 export default function DashboardTopBar() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { companyName } = useCompanyName();
   return (
     <View style={styles.container}>
@@ -13,7 +16,7 @@ export default function DashboardTopBar() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     justifyContent: 'space-between',

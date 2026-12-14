@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity,
+  View, StyleSheet, TouchableOpacity,
   ScrollView, useWindowDimensions, Alert,
 } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import {
   BookOpen, Trophy, Target, Clock,
   CircleCheck as CheckCircle, Star, Gift,
   TrendingUp, Coins,
 } from 'lucide-react-native';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 
 import { useLearningSystem } from '@/src/hooks/useLearningSystem';
@@ -23,6 +25,7 @@ import RewardsModal from '@/src/components/rewards/RewardsModal';
 
 
 export default function LearnAndEarnScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
 
@@ -672,7 +675,7 @@ const handleRedeemWLC = async () => {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   scrollView: { flex: 1 },
   contentContainer: { padding: Layout.spacing.lg, paddingBottom: Layout.spacing.xxl },

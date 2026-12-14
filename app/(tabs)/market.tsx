@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Modal, TextInput, TouchableOpacity, Animated, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, Pressable, Modal, TextInput, TouchableOpacity, Animated, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { TrendingUp, ArrowUpRight, ArrowDownRight, Newspaper } from 'lucide-react-native';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import GameButton from '@/src/components/buttons/GameButton';
 import { useMarketNews } from '@/src/hooks/market/useMarketNews';
@@ -68,7 +70,7 @@ const CoinFlipAnimation = ({ visible }: { visible: boolean }) => {
           width: 60,
           height: 60,
           borderRadius: 30,
-          backgroundColor: Colors.primary[500],
+          backgroundColor: BaseColors.primary[500],
           justifyContent: 'center',
           alignItems: 'center',
           transform: [{ rotateY }],
@@ -85,6 +87,7 @@ const CoinFlipAnimation = ({ visible }: { visible: boolean }) => {
 };
 
 export default function MarketScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const [selectedCoin, setSelectedCoin] = useState<Coin | null>(null);
   const [quantity, setQuantity] = useState('1');
   const [activeTab, setActiveTab] = useState<'trading' | 'news' | 'stocks'>('trading');
@@ -771,7 +774,7 @@ export default function MarketScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

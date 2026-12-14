@@ -1,7 +1,9 @@
-import { View, Text, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { router } from 'expo-router';
 import { ChartLine as LineChart, Users } from 'lucide-react-native';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
@@ -12,6 +14,7 @@ import MiniCard from '@/src/components/dashboard/MiniCard';
 import DashboardButton from '@/src/components/dashboard/DashboardButton';
 
 export default function DashboardScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { companyName } = useCompanyName();
   const { balance, portfolio, playerStats } = usePlayerFinances();
   const tokens = useMarketPrices();
@@ -139,7 +142,7 @@ export default function DashboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   content: { padding: Layout.spacing.lg, paddingBottom: Layout.spacing.xxl },
   loadingText: { padding: 20, fontSize: 16, textAlign: 'center', color: Colors.neutral[600] },

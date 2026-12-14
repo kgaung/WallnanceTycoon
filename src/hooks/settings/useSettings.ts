@@ -31,7 +31,6 @@ interface SettingsStore {
   setLoaded: (v: boolean) => void;
 }
 
-// ✅ Zustand store — single source of truth for settings in memory
 const useSettingsStore = create<SettingsStore>((set) => ({
   settings: DEFAULT_SETTINGS,
   isLoaded: false,
@@ -39,44 +38,62 @@ const useSettingsStore = create<SettingsStore>((set) => ({
   setLoaded: (isLoaded) => set({ isLoaded }),
 }));
 
+let settingsInitialization: Promise<void> | null = null;
+let settingsWriteQueue: Promise<void> = Promise.resolve();
+
+function queueSettingsUpdate(
+  update: (current: GameSettings) => GameSettings
+): Promise<void> {
+  const operation = settingsWriteQueue.then(async () => {
+    const current = useSettingsStore.getState().settings;
+    const next = update(current);
+    await saveGameData(STORAGE_KEYS.SETTINGS, next);
+    useSettingsStore.getState().setSettings(next);
+  });
+
+  settingsWriteQueue = operation.catch(() => undefined);
+  return operation;
+}
+
 export function useSettings() {
-  const { settings, isLoaded, setSettings, setLoaded } = useSettingsStore();
+  const { settings, isLoaded } = useSettingsStore();
 
-  // ✅ Call once in app/_layout.tsx useEffect
   const initSettings = useCallback(async () => {
-    if (isLoaded) return;
-    const saved = await loadGameData<GameSettings>(
-      STORAGE_KEYS.SETTINGS,
-      DEFAULT_SETTINGS
-    );
-    // ✅ Merge so new keys added in future are always present
-    setSettings({ ...DEFAULT_SETTINGS, ...saved });
-    setLoaded(true);
-  }, [isLoaded]);
+    if (useSettingsStore.getState().isLoaded) return;
 
-  // ✅ Update single key — fixes broken update issue
+    if (!settingsInitialization) {
+      settingsInitialization = loadGameData<GameSettings>(
+        STORAGE_KEYS.SETTINGS,
+        DEFAULT_SETTINGS
+      )
+        .then((saved) => {
+          useSettingsStore.getState().setSettings({
+            ...DEFAULT_SETTINGS,
+            ...saved,
+          });
+          useSettingsStore.getState().setLoaded(true);
+        })
+        .finally(() => {
+          settingsInitialization = null;
+        });
+    }
+
+    await settingsInitialization;
+  }, []);
+
   const updateSetting = useCallback(
     async <K extends keyof GameSettings>(key: K, value: GameSettings[K]) => {
-      const newSettings = { ...settings, [key]: value };
-      setSettings(newSettings); // instant in-memory update (no flicker)
-      await saveGameData(STORAGE_KEYS.SETTINGS, newSettings); // persist
+      await queueSettingsUpdate((current) => ({ ...current, [key]: value }));
     },
-    [settings]
+    []
   );
 
-  // ✅ Update multiple keys at once
-  const updateSettings = useCallback(
-    async (partial: Partial<GameSettings>) => {
-      const newSettings = { ...settings, ...partial };
-      setSettings(newSettings);
-      await saveGameData(STORAGE_KEYS.SETTINGS, newSettings);
-    },
-    [settings]
-  );
+  const updateSettings = useCallback(async (partial: Partial<GameSettings>) => {
+    await queueSettingsUpdate((current) => ({ ...current, ...partial }));
+  }, []);
 
   const resetSettings = useCallback(async () => {
-    setSettings(DEFAULT_SETTINGS);
-    await saveGameData(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS);
+    await queueSettingsUpdate(() => DEFAULT_SETTINGS);
   }, []);
 
   return {
@@ -87,4 +104,8 @@ export function useSettings() {
     updateSettings,
     resetSettings,
   };
+}
+
+export function useLanguage() {
+  return useSettingsStore((state) => state.settings.language);
 }

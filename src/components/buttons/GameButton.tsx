@@ -1,7 +1,6 @@
 import React from 'react';
 import { 
   TouchableOpacity, 
-  Text, 
   StyleSheet, 
   StyleProp, 
   ViewStyle, 
@@ -9,8 +8,11 @@ import {
   Animated,
   Pressable
 } from 'react-native';
-import Colors from '../../constants/Colors';
+import Text from '@/src/components/LocalizedText';
+import BaseColors from '../../constants/Colors';
 import Layout from '../../constants/Layout';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
+import { useSoundEffect } from '@/src/components/AudioProvider';
 
 interface GameButtonProps {
   title: string;
@@ -27,6 +29,8 @@ export default function GameButton({
   textStyle,
   disabled = false
 }: GameButtonProps) {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
+  const playSoundEffect = useSoundEffect();
   // Animation for button press effect
   const scaleAnim = React.useRef(new Animated.Value(1)).current;
   
@@ -50,7 +54,10 @@ export default function GameButton({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        playSoundEffect();
+        onPress();
+      }}
       disabled={disabled}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
@@ -74,7 +81,7 @@ export default function GameButton({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   button: {
     backgroundColor: Colors.primary[500],
     borderRadius: Layout.borderRadius.lg,

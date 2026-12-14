@@ -1,6 +1,8 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { Animated } from 'react-native';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import GameButton from '@/src/components/buttons/GameButton';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
@@ -13,6 +15,7 @@ import DetailedChart from '@/src/components/charts/DetailedChart';
 import PortfolioChart from '@/src/components/charts/PortfolioChart';
 
 export default function PortfolioScreen() {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { balance, portfolio } = usePlayerFinances();
   const prices = useMarketPrices();
   const navigation = useNavigation();
@@ -487,7 +490,7 @@ export default function PortfolioScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

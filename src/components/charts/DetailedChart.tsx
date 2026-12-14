@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { LineChart, BarChart } from 'react-native-chart-kit';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 
 interface ChartData {
@@ -42,6 +44,7 @@ export default function DetailedChart({
   showVolume = true,
   showIndicators = true,
 }: DetailedChartProps) {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 520;
   // allow chart to grow on larger screens but leave padding
@@ -456,7 +459,7 @@ export default function DetailedChart({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   container: {
     backgroundColor: Colors.card,
     borderRadius: Layout.borderRadius.lg,

@@ -1,6 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import Colors from '@/src/constants/Colors';
+import { View, StyleSheet } from 'react-native';
+import Text from '@/src/components/LocalizedText';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { formatMoney } from '@/utils/number';   // move helper later
 
@@ -11,6 +13,7 @@ interface Props {
 }
 
 export default function WalletCard({ balance, equity, trust }: Props) {
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   return (
     <View style={styles.card}>
       <Text style={styles.label}>Balance</Text>
@@ -23,7 +26,7 @@ export default function WalletCard({ balance, equity, trust }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   card: {
     backgroundColor: Colors.card,
     borderRadius: Layout.borderRadius.md,

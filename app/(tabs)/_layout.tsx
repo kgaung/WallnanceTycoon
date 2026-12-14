@@ -1,16 +1,21 @@
 console.log("Loading: app/(tabs)/_layout.tsx");
 
 import { Tabs } from 'expo-router';
-import { StyleSheet, View, Text, useWindowDimensions, Platform } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, Platform } from 'react-native';
+import Text from '@/src/components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Colors from '@/src/constants/Colors';
+import BaseColors from '@/src/constants/Colors';
+import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import { Chrome as Home, TrendingUp, Users, Trophy, Settings, User, Calendar } from 'lucide-react-native';
 import { useTimeTracking } from '@/src/hooks/system/useTimeTracking';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
+import { useTranslation } from '@/src/hooks/settings/translations';
 
 export default function TabLayout() {
+  const t = useTranslation();
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { lastVisit } = useTimeTracking();
   const { balance } = usePlayerFinances();
   const { width, height } = useWindowDimensions();
@@ -90,10 +95,12 @@ export default function TabLayout() {
 
   // Tab configuration with responsive labels
   const getTabTitle = (fullTitle: string, shortTitle: string) => {
-    if (isDesktop) return shortTitle;
-    if (isSmallMobile) return shortTitle;
-    if (isMobile && fullTitle.length > 8) return shortTitle;
-    return fullTitle;
+    const translatedFullTitle = t(fullTitle);
+    const translatedShortTitle = t(shortTitle);
+    if (isDesktop) return translatedShortTitle;
+    if (isSmallMobile) return translatedShortTitle;
+    if (isMobile && translatedFullTitle.length > 8) return translatedShortTitle;
+    return translatedFullTitle;
   };
 
   const tabScreenOptions = {
@@ -310,7 +317,7 @@ export default function TabLayout() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   tabBar: {
     // Standard, in-flow bottom tab bar
     backgroundColor: Colors.card,
