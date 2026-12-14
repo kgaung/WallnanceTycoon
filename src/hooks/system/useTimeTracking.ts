@@ -6,6 +6,11 @@ const MINUTES_PER_EVENT = 5;
 const MAX_EVENTS_PER_DAY = 10;
 const MAX_EVENTS_PER_MONTH = 300;
 
+const getLocalDateKey = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+const getLocalMonthKey = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
 interface EventsCount {
   daily: number;
   monthly: number;
@@ -32,8 +37,8 @@ export interface TimeTrackingResult {
 const DEFAULT_EVENTS: EventsCount = {
   daily: 0,
   monthly: 0,
-  lastResetDate: new Date().toISOString().slice(0, 10),
-  lastResetMonth: new Date().toISOString().slice(0, 7),
+  lastResetDate: getLocalDateKey(new Date()),
+  lastResetMonth: getLocalMonthKey(new Date()),
 };
 
 // ✅ Zustand store — replaces useState, persists across re-renders
@@ -78,8 +83,8 @@ export function useTimeTracking() {
     );
 
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
-    const monthStr = now.toISOString().slice(0, 7);
+    const todayStr = getLocalDateKey(now);
+    const monthStr = getLocalMonthKey(now);
 
     // ✅ Auto-reset daily/monthly based on stored date — fixes broken reset
     let resetEvents = { ...savedEvents };

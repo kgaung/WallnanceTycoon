@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Pressable, Modal, TextInput, useWindowDimensions } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import { User, Trophy, TrendingUp, BookOpen, Calendar, Award, Target, Pencil, X } from 'lucide-react-native';
@@ -9,6 +10,9 @@ import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useAchievements } from '@/src/hooks/useAchievements';
 import { useLearningSystem } from '@/src/hooks/useLearningSystem';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
+import PixelInvestorCharacter, { PIXEL_INVESTORS } from '@/src/components/market/PixelInvestorCharacter';
+
+const PROFILE_AVATAR_KEY = '@wallnance_player_avatar';
 
 export default function ProfileScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
@@ -26,6 +30,18 @@ export default function ProfileScreen() {
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileNameInput, setProfileNameInput] = useState('');
   const [profileEditError, setProfileEditError] = useState('');
+  const [profileAvatar, setProfileAvatar] = useState('mina');
+  const [draftAvatar, setDraftAvatar] = useState('mina');
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(PROFILE_AVATAR_KEY).then((storedAvatar) => {
+      if (active && PIXEL_INVESTORS.some((avatar) => avatar.id === storedAvatar)) {
+        setProfileAvatar(storedAvatar!);
+      }
+    }).catch((error) => console.error('Could not load profile avatar:', error));
+    return () => { active = false; };
+  }, []);
 
   const calculateLevel = () => {
     const baseXP = 1000;
@@ -61,6 +77,7 @@ export default function ProfileScreen() {
 
   const openProfileEditor = () => {
     setProfileNameInput(companyName ?? '');
+    setDraftAvatar(profileAvatar);
     setProfileEditError('');
     setIsEditingProfile(true);
   };
@@ -74,8 +91,15 @@ export default function ProfileScreen() {
 
     const saved = await setCompanyName(trimmedName);
     if (saved) {
-      setProfileEditError('');
-      setIsEditingProfile(false);
+      try {
+        await AsyncStorage.setItem(PROFILE_AVATAR_KEY, draftAvatar);
+        setProfileAvatar(draftAvatar);
+        setProfileEditError('');
+        setIsEditingProfile(false);
+      } catch (error) {
+        console.error('Could not save profile avatar:', error);
+        setProfileEditError('Could not save your avatar. Please try again.');
+      }
     } else {
       setProfileEditError('Could not save your profile name. Please try again.');
     }
@@ -95,7 +119,10 @@ export default function ProfileScreen() {
             isSmallScreen && styles.avatarContainerSmall,
             isNarrowScreen && styles.avatarContainerNarrow,
           ]}>
-            <User size={isSmallScreen ? 40 : 60} color={Colors.primary[600]} />
+            <PixelInvestorCharacter
+              animated={false}
+              palette={PIXEL_INVESTORS.find((avatar) => avatar.id === profileAvatar)?.palette ?? PIXEL_INVESTORS[0].palette}
+            />
           </View>
           <View style={[styles.profileInfo, isNarrowScreen && styles.profileInfoNarrow]}>
             <Text style={[
@@ -408,7 +435,7 @@ export default function ProfileScreen() {
             <View style={styles.modalHeader}>
               <View>
                 <Text style={styles.modalEyebrow}>PLAYER PROFILE</Text>
-                <Text style={styles.modalTitle}>Edit your name</Text>
+                <Text style={styles.modalTitle}>Edit your profile</Text>
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -431,6 +458,22 @@ export default function ProfileScreen() {
               accessibilityLabel="Display name"
             />
             <Text style={styles.inputHint}>Your name appears across your game profile.</Text>
+            <Text style={styles.inputLabel}>Choose your 2D avatar</Text>
+            <View style={styles.avatarChoices}>
+              {PIXEL_INVESTORS.map((avatar) => (
+                <Pressable
+                  key={avatar.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Choose ${avatar.name} avatar`}
+                  accessibilityState={{ selected: draftAvatar === avatar.id }}
+                  onPress={() => setDraftAvatar(avatar.id)}
+                  style={[styles.avatarChoice, draftAvatar === avatar.id && styles.avatarChoiceSelected]}
+                >
+                  <PixelInvestorCharacter animated={false} palette={avatar.palette} />
+                  <Text style={styles.avatarChoiceName}>{avatar.name}</Text>
+                </Pressable>
+              ))}
+            </View>
             {(profileEditError || companyNameError) ? (
               <Text style={styles.profileError}>{profileEditError || companyNameError}</Text>
             ) : null}
@@ -502,6 +545,18 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     alignSelf: 'center',
     marginRight: 0,
   },
+  avatarChoices: { flexDirection: 'row', gap: Layout.spacing.sm, marginTop: 8, marginBottom: 12 },
+  avatarChoice: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Layout.borderRadius.md,
+    backgroundColor: Colors.background,
+  },
+  avatarChoiceSelected: { borderColor: Colors.primary[500], backgroundColor: Colors.primary[50] },
+  avatarChoiceName: { color: Colors.text, fontFamily: 'Nunito-Bold', fontSize: 11 },
   profileInfo: {
     flex: 1,
   },

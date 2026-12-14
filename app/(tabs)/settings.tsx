@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, StyleSheet, ScrollView, TouchableOpacity, Modal, TextInput, useWindowDimensions, Switch, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions, Switch, Alert } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, Users, Vibrate, Moon, Globe, Save } from 'lucide-react-native';
-import GameButton from '@/src/components/buttons/GameButton';
 import { useRouter } from 'expo-router';
 import { useSettings } from '@/src/hooks/settings/useSettings';
 import { useTranslation } from '@/src/hooks/settings/translations';
@@ -20,9 +19,7 @@ export default function SettingsScreen() {
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
 
-  const { companyName: username, setCompanyName: setUsername } = useCompanyName();
-  const [editingField, setEditingField] = useState<'profile' | null>(null);
-  const [tempInputValue, setTempInputValue] = useState('');
+  const { setCompanyName: setUsername } = useCompanyName();
   const { settings, updateSetting, resetSettings } = useSettings();
   const t = useTranslation();
   const setMusicEnabled = useMusicControl();
@@ -208,15 +205,7 @@ export default function SettingsScreen() {
             Gameplay Settings
           </Text>
 
-          <TouchableOpacity
-            style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
-            onPress={() => {
-              const levels: Array<'Low' | 'Medium' | 'High'> = ['Low', 'Medium', 'High'];
-              const currentIndex = levels.indexOf(settings.competitorAI);
-              const nextLevel = levels[(currentIndex + 1) % levels.length];
-              void persistSetting('competitorAI', nextLevel);
-            }}
-          >
+          <View style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}>
             <View style={styles.settingLeft}>
               <Users size={isSmallScreen ? 16 : 20} color={Colors.neutral[600]} />
               <Text style={[styles.settingLabel, isSmallScreen && styles.settingLabelSmall]}>
@@ -224,9 +213,9 @@ export default function SettingsScreen() {
               </Text>
             </View>
             <Text style={[styles.settingValue, isSmallScreen && styles.settingValueSmall]}>
-              {settings.competitorAI}
+              Coming Soon
             </Text>
-          </TouchableOpacity>
+          </View>
 
           <View style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}>
             <View style={styles.settingLeft}>
@@ -267,7 +256,7 @@ export default function SettingsScreen() {
           <TouchableOpacity
             style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
             onPress={() => {
-              const languages: Array<'en' | 'es' | 'fr'> = ['en', 'es', 'fr'];
+              const languages: Array<'en' | 'es' | 'fr' | 'my'> = ['en', 'es', 'fr', 'my'];
               const currentIndex = languages.indexOf(settings.language);
               const nextLang = languages[(currentIndex + 1) % languages.length];
               void persistSetting('language', nextLang);
@@ -280,7 +269,13 @@ export default function SettingsScreen() {
               </Text>
             </View>
             <Text style={[styles.settingValue, isSmallScreen && styles.settingValueSmall]}>
-              {settings.language === 'en' ? 'English' : settings.language === 'es' ? 'Español' : 'Français'}
+              {settings.language === 'en'
+                ? 'English'
+                : settings.language === 'es'
+                  ? 'Español'
+                  : settings.language === 'fr'
+                    ? 'Français'
+                    : 'မြန်မာ'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -289,24 +284,6 @@ export default function SettingsScreen() {
           <Text style={[styles.sectionTitle, isSmallScreen && styles.sectionTitleSmall]}>
             Account
           </Text>
-
-          <TouchableOpacity
-            style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
-            onPress={() => {
-              setEditingField('profile');
-              setTempInputValue(username ?? '');
-            }}
-          >
-            <View style={styles.settingLeft}>
-              <Users size={isSmallScreen ? 16 : 20} color={Colors.neutral[600]} />
-              <Text style={[styles.settingLabel, isSmallScreen && styles.settingLabelSmall]}>
-                Username
-              </Text>
-            </View>
-            <Text style={[styles.settingValue, isSmallScreen && styles.settingValueSmall]}>
-              {username || 'Set name'}
-            </Text>
-          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
@@ -387,40 +364,6 @@ export default function SettingsScreen() {
           </Text>
         </View>
       </ScrollView>
-
-      <Modal
-        visible={editingField !== null}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setEditingField(null)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={[styles.modalContent, isSmallScreen && styles.modalContentSmall]}>
-            <Text style={[styles.modalTitle, isSmallScreen && styles.modalTitleSmall]}>
-              {editingField === 'profile' ? 'Edit Username' : ''}
-            </Text>
-            <View style={[styles.inputContainer, isSmallScreen && styles.inputContainerSmall]}>
-              <Users size={isSmallScreen ? 16 : 20} color={Colors.neutral[500]} style={{ alignSelf: 'center', marginBottom: 8 }} />
-              <TextInput
-                value={tempInputValue}
-                onChangeText={setTempInputValue}
-                placeholder={t('Enter your username')}
-                placeholderTextColor={Colors.neutral[400]}
-                style={[styles.input, isSmallScreen && styles.inputSmall]}
-              />
-            </View>
-            <GameButton
-              title="Save"
-              onPress={() => {
-                if (editingField === 'profile') setUsername(tempInputValue);
-                setEditingField(null);
-              }}
-              style={[styles.saveButton, isSmallScreen && styles.saveButtonSmall]}
-              textStyle={[styles.saveButtonText, isSmallScreen && styles.saveButtonTextSmall]}
-            />
-          </View>
-        </View>
-      </Modal>
 
     </View>
   );

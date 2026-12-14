@@ -1,58 +1,106 @@
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
 
 const COMPANY_NAME_KEY = '@wallnance_company_name';
+const PLAYER_NAMES_KEY = '@wallnance_player_names';
+const GAME_DATA_KEY = 'gameData';
 
-export function useCompanyName() {
-  const [companyName, setCompanyName] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+interface CompanyNameState {
+  companyName: string | null;
+  isLoading: boolean;
+  isLoaded: boolean;
+  error: string | null;
+  setCompanyName: (name: string) => Promise<boolean>;
+}
 
-  useEffect(() => {
-    loadCompanyName();
-  }, []);
-
-  const loadCompanyName = async () => {
-    try {
-      const storedName = await AsyncStorage.getItem(COMPANY_NAME_KEY);
-      setCompanyName(storedName);
-      setError(null);
-    } catch (error) {
-      console.error('Error loading company name:', error);
-      setError('Failed to load company name');
-    } finally {
-      setIsLoading(false);
+const useCompanyNameStore = create<CompanyNameState>((set) => ({
+  companyName: null,
+  isLoading: true,
+  isLoaded: false,
+  error: null,
+  setCompanyName: async (name) => {
+    const trimmedName = name.trim();
+    if (trimmedName.length > 0 && trimmedName.length < 3) {
+      set({ error: 'Company name must be at least 3 characters' });
+      return false;
     }
-  };
 
-  const saveCompanyName = async (name: string): Promise<boolean> => {
     try {
-      const trimmedName = name.trim();
-      if (trimmedName.length > 0 && trimmedName.length < 3) {
-        setError('Company name must be at least 3 characters');
-        return false;
-      }
+      const previousName = useCompanyNameStore.getState().companyName;
       if (!trimmedName) {
         await AsyncStorage.removeItem(COMPANY_NAME_KEY);
-        setCompanyName(null);
-        setError(null);
-        return true;
+        set({ companyName: null, error: null });
+      } else {
+        await AsyncStorage.setItem(COMPANY_NAME_KEY, trimmedName);
+        set({ companyName: trimmedName, error: null });
+
+        // Keep the startup player picker and saved game label in sync with Profile.
+        try {
+          const serializedGameData = await AsyncStorage.getItem(GAME_DATA_KEY);
+          if (serializedGameData) {
+            const gameData: unknown = JSON.parse(serializedGameData);
+            if (typeof gameData === 'object' && gameData !== null && !Array.isArray(gameData)) {
+              await AsyncStorage.setItem(
+                GAME_DATA_KEY,
+                JSON.stringify({ ...gameData, playerName: trimmedName })
+              );
+            }
+          }
+
+          const serializedNames = await AsyncStorage.getItem(PLAYER_NAMES_KEY);
+          let previousNames: string[] = [];
+          if (serializedNames) {
+            const parsedNames: unknown = JSON.parse(serializedNames);
+            if (Array.isArray(parsedNames)) {
+              previousNames = parsedNames.filter((savedName): savedName is string => (
+                typeof savedName === 'string' && savedName.trim().length > 0
+              ));
+            }
+          }
+          const updatedNames = [...new Set([
+            trimmedName,
+            ...previousNames.filter((savedName) => savedName !== previousName && savedName !== trimmedName),
+          ])].slice(0, 5);
+          await AsyncStorage.setItem(PLAYER_NAMES_KEY, JSON.stringify(updatedNames));
+        } catch (syncError) {
+          console.error('Could not sync the renamed player with saved profiles:', syncError);
+        }
       }
-      await AsyncStorage.setItem(COMPANY_NAME_KEY, trimmedName);
-      setCompanyName(trimmedName);
-      setError(null);
       return true;
     } catch (error) {
       console.error('Error saving company name:', error);
-      setError(error instanceof Error ? error.message : 'Failed to save company name');
+      set({ error: error instanceof Error ? error.message : 'Failed to save company name' });
       return false;
     }
-  };
+  },
+}));
+
+let initialization: Promise<void> | null = null;
+
+export function useCompanyName() {
+  const state = useCompanyNameStore();
+
+  useEffect(() => {
+    if (useCompanyNameStore.getState().isLoaded) return;
+    if (!initialization) {
+      initialization = AsyncStorage.getItem(COMPANY_NAME_KEY)
+        .then((companyName) => useCompanyNameStore.setState({ companyName, error: null }))
+        .catch((error: unknown) => {
+          console.error('Error loading company name:', error);
+          useCompanyNameStore.setState({ error: 'Failed to load company name' });
+        })
+        .finally(() => {
+          useCompanyNameStore.setState({ isLoading: false, isLoaded: true });
+          initialization = null;
+        });
+    }
+  }, []);
 
   return {
-    companyName,
-    setCompanyName: saveCompanyName,
-    isLoading,
-    error,
+    companyName: state.companyName,
+    isLoading: state.isLoading,
+    error: state.error,
+    setCompanyName: state.setCompanyName,
   };
 }

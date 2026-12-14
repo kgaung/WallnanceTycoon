@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMarketNews } from './useMarketNews';
 import { create } from 'zustand';
 import { recordMarketPriceHistory } from './priceHistory';
+import { MARKET_INVESTORS, useInvestorActivityStore } from './investorActivity';
 
 type MarketItem = {
   total_volume?: number;
@@ -356,6 +357,57 @@ let feedUsers = 0;
 let feedGeneration = 0;
 let simulationInterval: ReturnType<typeof setInterval> | null = null;
 let apiInterval: ReturnType<typeof setInterval> | null = null;
+let investorInterval: ReturnType<typeof setInterval> | null = null;
+let firstInvestorOrder: ReturnType<typeof setTimeout> | null = null;
+let investorOrderIndex = 0;
+
+const simulateInvestorOrder = (): void => {
+  const currentPrices = useMarketPriceStore.getState().prices.filter((item) => item.price > 0);
+  if (currentPrices.length === 0) return;
+
+  const item = currentPrices[Math.floor(Math.random() * currentPrices.length)];
+  investorOrderIndex += 1;
+
+  const amount = Math.round((25_000 + Math.random() * 225_000) / 5_000) * 5_000;
+  const currentTrend = item.change ?? 0;
+  const trendInvestors = currentTrend > 0.2
+    ? MARKET_INVESTORS.filter(({ id }) => id === 'theo' || id === 'kai')
+    : currentTrend < -0.2
+      ? MARKET_INVESTORS.filter(({ id }) => id === 'mina' || id === 'nora' || id === 'aye')
+      : MARKET_INVESTORS;
+  const investor = trendInvestors[investorOrderIndex % trendInvestors.length];
+  const followsTrend = Math.random() < 0.8;
+  const side: 'buy' | 'sell' = followsTrend
+    ? (currentTrend >= 0 ? 'buy' : 'sell')
+    : (currentTrend >= 0 ? 'sell' : 'buy');
+  const impactPercent = Number(Math.min(0.25, 0.05 + (amount / 1_000_000) * 0.8).toFixed(2));
+  const signedImpact = side === 'buy' ? impactPercent : -impactPercent;
+  const updatedPrice = Math.max(0.01, item.price * (1 + signedImpact / 100));
+  const nextMultiplier = Math.min(1.2, Math.max(0.8, (item.newsMultiplier ?? 1) * (1 + signedImpact / 100)));
+  const updatedPrices = useMarketPriceStore.getState().prices.map((priceItem) => (
+    priceItem.id !== item.id
+      ? priceItem
+      : {
+          ...priceItem,
+          price: Number(updatedPrice.toFixed(2)),
+          current_price: Number(updatedPrice.toFixed(2)),
+          change: signedImpact,
+          direction: signedImpact > 0 ? 'up' as const : 'down' as const,
+          momentum: (priceItem.momentum ?? 0) + signedImpact,
+          newsMultiplier: nextMultiplier,
+        }
+  ));
+
+  updateSharedPrices(updatedPrices);
+  useInvestorActivityStore.getState().publishOrder({
+    investor,
+    side,
+    asset: { name: item.name, emoji: item.emoji },
+    amount,
+    impactPercent,
+    timestamp: Date.now(),
+  });
+};
 
 function persistPrices(prices: MarketItem[]): void {
   void AsyncStorage.setItem('market_prices', JSON.stringify(prices)).catch((error) => {
@@ -480,6 +532,11 @@ function startMarketFeed(getActiveImpacts: () => Record<string, number>): () => 
       if (generation !== feedGeneration || feedUsers === 0) return;
       simulationInterval = setInterval(() => simulateMarketTick(getActiveImpacts), 3000);
       apiInterval = setInterval(() => void fetchMarketData(generation), 60_000);
+      firstInvestorOrder = setTimeout(() => {
+        if (generation !== feedGeneration || feedUsers === 0) return;
+        simulateInvestorOrder();
+        investorInterval = setInterval(simulateInvestorOrder, 2 * 60_000);
+      }, 15_000);
       void fetchMarketData(generation);
     });
   }
@@ -490,8 +547,12 @@ function startMarketFeed(getActiveImpacts: () => Record<string, number>): () => 
       feedGeneration += 1;
       if (simulationInterval) clearInterval(simulationInterval);
       if (apiInterval) clearInterval(apiInterval);
+      if (investorInterval) clearInterval(investorInterval);
+      if (firstInvestorOrder) clearTimeout(firstInvestorOrder);
       simulationInterval = null;
       apiInterval = null;
+      investorInterval = null;
+      firstInvestorOrder = null;
     }
   };
 }

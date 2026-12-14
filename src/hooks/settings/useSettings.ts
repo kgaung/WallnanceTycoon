@@ -10,7 +10,7 @@ export interface GameSettings {
   autoSave: boolean;
   hapticFeedback: boolean;
   darkMode: boolean;
-  language: 'en' | 'es' | 'fr';
+  language: 'en' | 'es' | 'fr' | 'my';
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {

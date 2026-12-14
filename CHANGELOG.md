@@ -3,7 +3,19 @@
 
 🐾 Added Mochi's animated tutorial dialogue with an original retro pixel voice effect that follows the Sound Effects setting.
 
-🎄 Added a December-only Winter Festival with gentle snowfall on Home and Events, an original seasonal instrumental controlled by the Music setting, daily ornament challenges, and a one-time festive badge plus 2,500-coin gift. The seasonal effects and music automatically switch off after December, including when the app remains open across New Year.
+🎄 Added a December-only Winter Festival with gentle snowfall on Home and Events, a soft-volume seasonal Silent Night soundtrack controlled by the Music setting, daily ornament challenges, and a one-time festive badge plus 2,500-coin gift. The seasonal effects and music automatically switch off after December, including when the app remains open across New Year.
+
+🕰️ Standardized the visible calendar and date resets around the player's local time: the accelerated decorative game clock is replaced with the local date, daily challenges roll over at local midnight, and daily/monthly tracking uses the same local calendar.
+
+📈 Added six distinct NPC investor personalities whose simulated orders react to coin trends, nudge simulated coin prices, and appear one at a time in Market activity.
+
+🎓 Added Company Stock Fundamentals and Market News & Sentiment quests with six lessons total. New quests are added to existing saved progress, and daily challenges refresh when a new local day begins.
+
+🌏 Added Myanmar Unicode as a language option, including Burmese translations for core settings/navigation, all learning lessons, key takeaways, practice scenarios, Mochi's tutorial, and NPC activity.
+
+👤 Added locally saved pixel-art profile avatars and made profile-name edits sync across the home screen, saved-player list, and game data. Removed the duplicate name editor from Settings.
+
+⚙ Marked Competitor AI Difficulty as Coming Soon while the competitor feature is postponed.
 
 [v1.9.0] - 2026-12-14
 🧺 Added direct selling from Assets with a quantity editor, sell-all shortcut, proceeds estimate, input validation, and visible trade errors. Players can now sell partial or full holdings without searching for them in Market.

@@ -16,6 +16,7 @@ import BaseColors from '@/src/constants/Colors';
 import Layout from '@/src/constants/Layout';
 import { useTalkSoundEffect } from '@/src/components/AudioProvider';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
+import { useTranslation } from '@/src/hooks/settings/translations';
 
 const TUTORIAL_STEPS = [
   {
@@ -31,7 +32,7 @@ const TUTORIAL_STEPS = [
   {
     title: 'Explore the market',
     speech: 'Take a peek at prices before you decide to buy or sell.',
-    description: 'Browse coins and company shares, open an asset to see its chart, and check whether a move is simulated or a live 24-hour reference.',
+    description: 'Browse coins and company shares, open an asset to see its chart, and check whether a move is simulated or a live 24-hour reference. Investors sometimes react to trends and can slightly nudge simulated coin prices; they never use your funds.',
   },
   {
     title: 'Keep an eye on your assets',
@@ -144,6 +145,7 @@ export function TycoonTutorialOverlay({
   const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const playTalkSoundEffect = useTalkSoundEffect();
+  const t = useTranslation();
   const isSmallScreen = width < 400;
   const [stepIndex, setStepIndex] = useState(0);
   const [isFinishing, setIsFinishing] = useState(false);
@@ -153,6 +155,7 @@ export function TycoonTutorialOverlay({
   const speechPop = useRef(new Animated.Value(0)).current;
   const descriptionOpacity = useRef(new Animated.Value(0)).current;
   const step = TUTORIAL_STEPS[stepIndex];
+  const speechText = t(step.speech);
   const isLastStep = stepIndex === TUTORIAL_STEPS.length - 1;
 
   useEffect(() => {
@@ -209,13 +212,13 @@ export function TycoonTutorialOverlay({
       characterIndex += 1;
       setTypedCharacters(characterIndex);
 
-      const currentCharacter = step.speech[characterIndex - 1];
-      const previousCharacter = step.speech[characterIndex - 2] ?? '';
-      if (/\w/.test(currentCharacter) && (!previousCharacter || /\s/.test(previousCharacter))) {
+      const currentCharacter = speechText[characterIndex - 1];
+      const previousCharacter = speechText[characterIndex - 2] ?? '';
+      if (/\S/.test(currentCharacter) && (!previousCharacter || /\s/.test(previousCharacter))) {
         playTalkSoundEffect();
       }
 
-      if (characterIndex >= step.speech.length) {
+      if (characterIndex >= speechText.length) {
         clearInterval(typeInterval);
         Animated.timing(descriptionOpacity, {
           toValue: 1,
@@ -226,7 +229,7 @@ export function TycoonTutorialOverlay({
     }, 32);
 
     return () => clearInterval(typeInterval);
-  }, [descriptionOpacity, playTalkSoundEffect, step.speech, visible]);
+  }, [descriptionOpacity, playTalkSoundEffect, speechText, visible]);
 
   const finishTutorial = useCallback(async () => {
     if (isFinishing) return;
@@ -289,7 +292,7 @@ export function TycoonTutorialOverlay({
                 onPress={() => void finishTutorial()}
                 disabled={isFinishing}
                 accessibilityRole="button"
-                accessibilityLabel="Skip tutorial"
+                accessibilityLabel={t('Skip tutorial')}
                 style={styles.closeButton}
               >
                 <X size={16} color={Colors.neutral[600]} />
@@ -304,11 +307,11 @@ export function TycoonTutorialOverlay({
             >
               <Text style={styles.title}>{step.title}</Text>
               <Text
-                accessibilityLabel={step.speech}
+                accessibilityLabel={speechText}
                 style={[styles.speechText, isSmallScreen && styles.speechTextSmall]}
               >
-                {step.speech.slice(0, typedCharacters)}
-                {typedCharacters < step.speech.length ? '▌' : ''}
+                {speechText.slice(0, typedCharacters)}
+                {typedCharacters < speechText.length ? '▌' : ''}
               </Text>
               <Animated.View style={{ opacity: descriptionOpacity }}>
                 <Text style={[styles.description, isSmallScreen && styles.descriptionSmall]}>
@@ -321,7 +324,7 @@ export function TycoonTutorialOverlay({
             <View style={styles.footer}>
               <View
                 style={styles.progress}
-                accessibilityLabel={`Tutorial step ${stepIndex + 1} of ${TUTORIAL_STEPS.length}`}
+                accessibilityLabel={`${t('Tutorial step')} ${stepIndex + 1} ${t('of')} ${TUTORIAL_STEPS.length}`}
               >
                 <Text style={styles.stepBadgeText}>
                   {stepIndex + 1}/{TUTORIAL_STEPS.length}
@@ -343,7 +346,7 @@ export function TycoonTutorialOverlay({
                   onPress={() => setStepIndex((current) => Math.max(0, current - 1))}
                   disabled={stepIndex === 0 || isFinishing}
                   accessibilityRole="button"
-                  accessibilityLabel="Previous tutorial step"
+                  accessibilityLabel={t('Previous tutorial step')}
                   style={[
                     styles.backButton,
                     (stepIndex === 0 || isFinishing) && styles.backButtonDisabled,
@@ -359,7 +362,7 @@ export function TycoonTutorialOverlay({
                   style={styles.nextButton}
                 >
                   <Text style={styles.nextButtonText}>
-                    {isLastStep ? "Let's go!" : 'Next'}
+                    {isLastStep ? t("Let's go!") : t('Next')}
                   </Text>
                   {!isLastStep && <ChevronRight size={16} color={Colors.card} />}
                 </TouchableOpacity>

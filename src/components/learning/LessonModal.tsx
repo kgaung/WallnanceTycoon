@@ -127,8 +127,7 @@ export default function LessonModal({ lesson, visible, onClose, onComplete }: Pr
                   </Text>
                   <View style={[styles.scenarioCard, isSmallScreen && styles.scenarioCardSmall]}>
                     <Text style={[styles.scenarioText, isSmallScreen && styles.scenarioTextSmall]}>
-                      You have $10,000 to invest. The market is showing signs of volatility. 
-                      How would you allocate your funds across different assets?
+                      {'You have $10,000 to invest. The market is showing signs of volatility. How would you allocate your funds across different assets?'}
                     </Text>
                   </View>
                 </View>

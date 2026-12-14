@@ -12,6 +12,7 @@ import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useMarketPrices } from '@/src/hooks/market/useMarketPrices';
 import { useCompanyShares } from '@/src/hooks/useCompanyShares';
 import MarketPriceChart from '@/src/components/charts/MarketPriceChart';
+import InvestorActivity from '@/src/components/market/InvestorActivity';
 import {
   getMarketPriceHistoryKey,
   useMarketPriceHistory,
@@ -440,6 +441,8 @@ export default function MarketScreen() {
             </Text>
           </View>
         </View>
+
+        <InvestorActivity />
 
         <View style={[styles.tabContainer, isSmallScreen && styles.tabContainerSmall]}>
           <TouchableOpacity 

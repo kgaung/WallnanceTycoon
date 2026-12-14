@@ -15,7 +15,6 @@ import {
   UserRound,
   WalletCards,
 } from 'lucide-react-native';
-import { useTimeTracking } from '@/src/hooks/system/useTimeTracking';
 import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
@@ -30,7 +29,6 @@ const TUTORIAL_STORAGE_KEY = '@wallnance_tutorial_completed';
 export default function TabLayout() {
   const t = useTranslation();
   const { colors: Colors, styles } = useThemeStyles(createStyles);
-  const { lastVisit } = useTimeTracking();
   const { balance } = usePlayerFinances();
   const { width, height } = useWindowDimensions();
   const tutorialVisible = useTycoonTutorial((state) => state.visible);
@@ -44,17 +42,6 @@ export default function TabLayout() {
   const isTablet = width >= 768 && width < 1024;
   const isDesktop = width >= 1024;
   const isLargeDesktop = width >= 1440;
-
-  const getDaysSinceLastVisit = () => {
-    if (!lastVisit) return 0;
-    const now = new Date();
-    const lastVisitDate = new Date(lastVisit);
-    const diffTime = Math.abs(now.getTime() - lastVisitDate.getTime());
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  };
-
-  const [sessionMinutes, setSessionMinutes] = useState(0);
-  const [totalPlayMinutes, setTotalPlayMinutes] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -85,37 +72,12 @@ export default function TabLayout() {
     }
   }, [closeTutorial]);
 
-  useEffect(() => {
-    const now = new Date();
-    const lastVisitDate = lastVisit ? new Date(lastVisit) : now;
-    const sessionDuration = Math.floor((now.getTime() - lastVisitDate.getTime()) / (1000 * 60));
-    setSessionMinutes(sessionDuration);
-
-    const loadTotal = async () => {
-      const stored = await AsyncStorage.getItem('totalPlayMinutes');
-      const total = stored ? parseInt(stored) : 0;
-      const updated = total + sessionDuration;
-      setTotalPlayMinutes(updated);
-      await AsyncStorage.setItem('totalPlayMinutes', updated.toString());
-    };
-    loadTotal();
-  }, []);
-
-  const [ticks, setTicks] = useState(0);
+  const [localDate, setLocalDate] = useState(() => new Date());
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setTicks(prev => prev + 1);
-    }, 5000);
+    const interval = setInterval(() => setLocalDate(new Date()), 60_000);
     return () => clearInterval(interval);
   }, []);
-
-  const getFormattedTime = () => {
-    const weeks = (ticks % 4) + 1;
-    const months = Math.floor(ticks / 4) % 12 + 1;
-    const years = Math.floor(ticks / 48) + 1;
-    return `Y${years} M${months} W${weeks}`;
-  };
 
   const formatMoney = (value: number) => {
     if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
@@ -221,7 +183,7 @@ export default function TabLayout() {
               }
             ]}
           >
-            🌿 {getFormattedTime()} · {formatMoney(balance)}
+            🌿 {localDate.toLocaleDateString()} · {formatMoney(balance)}
           </Text>
         </View>
       </View>

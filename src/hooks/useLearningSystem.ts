@@ -200,6 +200,84 @@ const DEFAULT_QUESTS: LearningQuest[] = [
       },
     ],
   },
+  {
+    id: 'quest_beginner_stocks',
+    title: 'Company Stock Fundamentals',
+    description: 'Learn what company shares represent and what can move their prices.',
+    category: 'beginner',
+    progress: 0,
+    completed: false,
+    rewards: { points: 700, coins: 7000 },
+    quiz: [],
+    lessons: [
+      {
+        id: 'lesson_stock_1',
+        title: 'What Does a Share Represent?',
+        content: 'A share is a small ownership stake in a company. Shareholders may benefit when a company grows, but prices can also fall.',
+        estimatedTime: 5,
+        type: 'text',
+        completed: false,
+        rewards: { points: 120, coins: 1200 },
+      },
+      {
+        id: 'lesson_stock_2',
+        title: 'Earnings and Company Growth',
+        content: 'Earnings reports show how much a company earned and spent. Investors compare results with expectations to judge its outlook.',
+        estimatedTime: 6,
+        type: 'text',
+        completed: false,
+        rewards: { points: 140, coins: 1400 },
+      },
+      {
+        id: 'lesson_stock_3',
+        title: 'Why Stock Prices Move',
+        content: 'Company news, business results, and investor expectations can all change demand for a stock and move its market price.',
+        estimatedTime: 6,
+        type: 'interactive',
+        completed: false,
+        rewards: { points: 140, coins: 1400 },
+      },
+    ],
+  },
+  {
+    id: 'quest_intermediate_market_context',
+    title: 'Market News & Sentiment',
+    description: 'Connect headlines, investor sentiment, and market reactions.',
+    category: 'intermediate',
+    progress: 0,
+    completed: false,
+    rewards: { points: 900, coins: 9000 },
+    quiz: [],
+    lessons: [
+      {
+        id: 'lesson_sentiment_1',
+        title: 'Reading a Market Headline',
+        content: 'Separate a reported fact from an opinion. A headline can attract attention, but check the underlying details before acting.',
+        estimatedTime: 5,
+        type: 'text',
+        completed: false,
+        rewards: { points: 150, coins: 1500 },
+      },
+      {
+        id: 'lesson_sentiment_2',
+        title: 'Fear, Optimism, and Price',
+        content: 'Investor expectations can amplify market moves. Strong optimism may push prices up, while fear can increase selling pressure.',
+        estimatedTime: 7,
+        type: 'text',
+        completed: false,
+        rewards: { points: 160, coins: 1600 },
+      },
+      {
+        id: 'lesson_sentiment_3',
+        title: 'Avoiding Emotional Trades',
+        content: 'Pause before reacting to sudden price moves. Revisit your goals, risk limits, and available information before making a decision.',
+        estimatedTime: 6,
+        type: 'simulation',
+        completed: false,
+        rewards: { points: 160, coins: 1600 },
+      },
+    ],
+  },
 ];
 
 // ── Default Daily Challenges ──────────────────────────────────────────────────
@@ -261,6 +339,15 @@ const createDefaultChallenges = (): DailyChallenge[] => [
 ];
 
 const DEFAULT_CHALLENGES = createDefaultChallenges();
+
+const getLocalDayKey = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+const addMissingDefaultQuests = (quests: LearningQuest[]): LearningQuest[] => {
+  const questIds = new Set(quests.map((quest) => quest.id));
+  const missingQuests = DEFAULT_QUESTS.filter((quest) => !questIds.has(quest.id));
+  return [...quests, ...missingQuests];
+};
 
 const addMissingDailyChallenges = (challenges: DailyChallenge[]): DailyChallenge[] => {
   const challengeIds = new Set(challenges.map((challenge) => challenge.id));
@@ -394,6 +481,28 @@ export function useLearningSystem() {
     return subscribeDailyChallengeProgress(setDailyChallenges);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let currentDay = getLocalDayKey(new Date());
+
+    const refreshForNewDay = () => {
+      const today = getLocalDayKey(new Date());
+      if (!active || today === currentDay) return;
+      currentDay = today;
+      const freshChallenges = createDefaultChallenges();
+      setDailyChallenges(freshChallenges);
+      void AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(freshChallenges))
+        .then(() => challengeProgressListeners.forEach((listener) => listener(freshChallenges)))
+        .catch((error) => console.error('Could not refresh daily challenges:', error));
+    };
+
+    const timer = setInterval(refreshForNewDay, 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
   // ── Load persisted data on mount ──────────────────────────────────────────
   useEffect(() => {
     const load = async () => {
@@ -408,14 +517,20 @@ export function useLearningSystem() {
 
         if (questsStr) {
           const parsedQuests: LearningQuest[] = JSON.parse(questsStr);
-          setQuests(parsedQuests);
+          const updatedQuests = addMissingDefaultQuests(parsedQuests);
+          setQuests(updatedQuests);
           completedLessonIds.current = new Set(
-            parsedQuests.flatMap((quest) =>
+            updatedQuests.flatMap((quest) =>
               quest.lessons
                 .filter((lesson) => lesson.completed)
                 .map((lesson) => `${quest.id}:${lesson.id}`)
             )
           );
+          if (updatedQuests.length !== parsedQuests.length) {
+            await AsyncStorage.setItem(QUESTS_KEY, JSON.stringify(updatedQuests));
+          }
+        } else {
+          await AsyncStorage.setItem(QUESTS_KEY, JSON.stringify(DEFAULT_QUESTS));
         }
         if (challengesStr) {
           // Re-hydrate expiresAt as Date objects after JSON.parse
