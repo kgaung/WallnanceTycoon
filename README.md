@@ -12,7 +12,7 @@ Wallnance Tycoon is a cozy, single-player financial-literacy and market simulati
 - **Market data:** A selection of coin prices can use CoinGecko market references. Other assets use the local market simulation, which continues if the data service is unavailable. Market listings identify reference data and simulated movement.
 - **NPC investor activity:** Six pixel-art investor characters place simulated orders in response to coin trends. One recent order appears in the Market activity card and can slightly affect simulated coin prices; NPCs never use the player's funds. Orders occur on a real-time interval.
 - **Learning and progression:** Six learning quests with 21 lessons, daily challenges, points, in-game cash rewards, achievements, and a points-to-WLC exchange.
-- **Events:** Live and upcoming market events, daily challenges, and a December-only Winter Festival with snowfall, two soft holiday music loops, ornament challenges, and a one-time gift.
+- **Events:** Live and upcoming market events, daily challenges, and a December-only Winter Festival with snowfall, a soft four-track holiday music rotation, ornament challenges, and a one-time gift.
 - **Player profile:** Change the player name and select a locally saved pixel-art avatar.
 - **Mochi's tutorial:** A replayable animated pixel-cat walkthrough with dialogue and voice sounds controlled by the Sound Effects setting.
 - **Languages:** English, Spanish, French, and Myanmar Unicode (Burmese). Burmese translations cover core screens and learning content; untranslated text falls back to English.

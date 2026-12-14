@@ -1,37 +1,38 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import Text from '@/src/components/LocalizedText';
-import BaseColors from '../../constants/Colors';
 import Layout from '../../constants/Layout';
-import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
+import WallnanceMark from './WallnanceMark';
 
 export default function GameLogo() {
-  const { colors: Colors, styles } = useThemeStyles(createStyles);
+  const styles = createStyles();
   return (
     <View style={styles.container}>
-      <Text style={styles.logoTitle}>🚀 WALLNANCE</Text>
-      <Text style={styles.logoSubtitle}>TYCOON 💼</Text>
+      <WallnanceMark size={76} />
+      <Text style={styles.logoTitle}>WALLNANCE</Text>
+      <Text style={styles.logoSubtitle}>TYCOON</Text>
     </View>
   );
 }
 
-const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
+const createStyles = () => StyleSheet.create({
   container: {
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Layout.spacing.md,
+    gap: Layout.spacing.xs,
   },
   logoTitle: {
     fontFamily: 'Nunito-Bold',
     fontSize: 34,
-    color: Colors.primary[600],
+    color: '#784330',
     letterSpacing: 1.2,
     textAlign: 'center',
   },
   logoSubtitle: {
     fontFamily: 'Nunito-Bold',
     fontSize: 22,
-    color: Colors.accent[500],
+    color: '#587650',
     letterSpacing: 1.2,
     textAlign: 'center',
     marginTop: Layout.spacing.xs,

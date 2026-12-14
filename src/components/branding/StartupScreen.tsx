@@ -19,6 +19,7 @@ import GameButton from '../buttons/GameButton';
 import { useCompanyName } from '../../hooks/useCompanyName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ArrowRight, Sprout } from 'lucide-react-native';
+import WallnanceMark from './WallnanceMark';
 
 const PLAYER_NAMES_KEY = '@wallnance_player_names';
 
@@ -203,17 +204,20 @@ export default function StartupScreen() {
               <Text style={styles.heroTagText}>A COZY LITTLE MARKET ADVENTURE</Text>
             </View>
             <View style={styles.heroTop}>
-              <View style={styles.heroCopy}>
-                <Text
-                  style={[
-                    styles.logoTitle,
-                    width < 420 && styles.compactLogoTitle,
-                    width < 360 && styles.extraCompactLogoTitle,
-                  ]}
-                >
-                  WALLNANCE
-                </Text>
-                <Text style={styles.logoSubtitle}>TYCOON</Text>
+              <View style={styles.brandLockup}>
+                <WallnanceMark size={width < 360 ? 48 : 58} />
+                <View style={styles.heroCopy}>
+                  <Text
+                    style={[
+                      styles.logoTitle,
+                      width < 420 && styles.compactLogoTitle,
+                      width < 360 && styles.extraCompactLogoTitle,
+                    ]}
+                  >
+                    WALLNANCE
+                  </Text>
+                  <Text style={styles.logoSubtitle}>TYCOON</Text>
+                </View>
               </View>
               <Animated.View
                 style={[
@@ -369,6 +373,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   heroCopy: { flex: 1 },
+  brandLockup: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   heroMascot: {
     width: 76,
     height: 76,

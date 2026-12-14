@@ -3,7 +3,9 @@
 
 🐾 Added Mochi's animated tutorial dialogue with an original retro pixel voice effect that follows the Sound Effects setting.
 
-🎄 Added a December-only Winter Festival with gentle snowfall on Home and Events, two soft holiday music loops controlled by the Music setting (Jingle Bells/Silent Night instrumentals and an original Wallnance theme with companion lyrics), daily ornament challenges, and a one-time festive badge plus 2,500-coin gift. The seasonal effects and music automatically switch off after December, including when the app remains open across New Year.
+🎨 Replaced the default app icon and favicon with a custom Mochi-and-seedling coin logo in the game's cozy palette.
+
+🎄 Added a December-only Winter Festival with gentle snowfall on Home and Events, a soft four-track holiday music rotation controlled by the Music setting (Save-Me-Pie, The Simplest Things, Jingle Bells/Silent Night instrumentals, and the original Wallnance theme), daily ornament challenges, and a one-time festive badge plus 2,500-coin gift. The seasonal effects and music automatically switch off after December, including when the app remains open across New Year.
 
 🕰️ Standardized the visible calendar and date resets around the player's local time: the accelerated decorative game clock is replaced with the local date, daily challenges roll over at local midnight, and daily/monthly tracking uses the same local calendar.
 
@@ -16,8 +18,6 @@
 👤 Added locally saved pixel-art profile avatars and made profile-name edits sync across the home screen, saved-player list, and game data. Removed the duplicate name editor from Settings.
 
 ⚙ Marked Competitor AI Difficulty as Coming Soon while the competitor feature is postponed.
-
-🎶 Added Save-Me-Pie and The Simplest Things to the December music rotation alongside the Jingle Bells/Silent Night instrumental and original Wallnance theme. All tracks follow the Music setting and play at soft volume.
 
 [v1.9.0] - 2026-12-14
 🧺 Added direct selling from Assets with a quantity editor, sell-all shortcut, proceeds estimate, input validation, and visible trade errors. Players can now sell partial or full holdings without searching for them in Market.
