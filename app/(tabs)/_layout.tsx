@@ -1,7 +1,7 @@
 console.log("Loading: app/(tabs)/_layout.tsx");
 
 import { Tabs } from 'expo-router';
-import { StyleSheet, View, useWindowDimensions, Platform } from 'react-native';
+import { Alert, StyleSheet, View, useWindowDimensions, Platform } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BaseColors from '@/src/constants/Colors';
@@ -16,10 +16,16 @@ import {
   WalletCards,
 } from 'lucide-react-native';
 import { useTimeTracking } from '@/src/hooks/system/useTimeTracking';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useTranslation } from '@/src/hooks/settings/translations';
+import {
+  TycoonTutorialOverlay,
+  useTycoonTutorial,
+} from '@/src/components/tutorial/TycoonTutorial';
+
+const TUTORIAL_STORAGE_KEY = '@wallnance_tutorial_completed';
 
 export default function TabLayout() {
   const t = useTranslation();
@@ -27,6 +33,9 @@ export default function TabLayout() {
   const { lastVisit } = useTimeTracking();
   const { balance } = usePlayerFinances();
   const { width, height } = useWindowDimensions();
+  const tutorialVisible = useTycoonTutorial((state) => state.visible);
+  const openTutorial = useTycoonTutorial((state) => state.openTutorial);
+  const closeTutorial = useTycoonTutorial((state) => state.closeTutorial);
   
   // Enhanced responsive breakpoints
   const isWeb = Platform.OS === 'web';
@@ -46,6 +55,35 @@ export default function TabLayout() {
 
   const [sessionMinutes, setSessionMinutes] = useState(0);
   const [totalPlayMinutes, setTotalPlayMinutes] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+    AsyncStorage.getItem(TUTORIAL_STORAGE_KEY)
+      .then((completed) => {
+        if (isMounted && completed !== 'true') openTutorial();
+      })
+      .catch((error) => {
+        console.error('Could not load tutorial status:', error);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [openTutorial]);
+
+  const finishTutorial = useCallback(async () => {
+    try {
+      await AsyncStorage.setItem(TUTORIAL_STORAGE_KEY, 'true');
+    } catch (error) {
+      console.error('Could not save tutorial status:', error);
+      Alert.alert(
+        'Tutorial status not saved',
+        'The tutorial may appear again next time.'
+      );
+    } finally {
+      closeTutorial();
+    }
+  }, [closeTutorial]);
 
   useEffect(() => {
     const now = new Date();
@@ -336,6 +374,11 @@ export default function TabLayout() {
           }}
         />
       </Tabs>
+      <TycoonTutorialOverlay
+        visible={tutorialVisible}
+        onDismiss={finishTutorial}
+        bottomOffset={config.height + 12}
+      />
     </SafeAreaView>
   );
 }

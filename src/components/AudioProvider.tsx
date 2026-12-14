@@ -4,6 +4,7 @@ import { useSettings } from '@/src/hooks/settings/useSettings';
 
 interface AudioControls {
   playSoundEffect: () => void;
+  playTalkSoundEffect: () => void;
   setMusicEnabled: (enabled: boolean) => void;
 }
 
@@ -13,6 +14,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
   const musicPlayer = useAudioPlayer(require('@/src/assets/audio/cozy-garden-loop.wav'));
   const soundPlayer = useAudioPlayer(require('@/src/assets/audio/soft-click.wav'));
+  const talkPlayer = useAudioPlayer(require('@/src/assets/audio/mochi-talk.wav'));
   const [audioModeReady, setAudioModeReady] = useState(false);
 
   const setMusicEnabled = useCallback((enabled: boolean) => {
@@ -68,8 +70,24 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     }
   }, [settings.soundEnabled, soundPlayer]);
 
+  const playTalkSoundEffect = useCallback(() => {
+    if (!settings.soundEnabled) return;
+
+    try {
+      talkPlayer.volume = 0.2;
+      void talkPlayer.seekTo(0).catch((error) => {
+        console.error('Unable to rewind Mochi voice sound:', error);
+      });
+      talkPlayer.play();
+    } catch (error) {
+      console.error('Unable to play Mochi voice sound:', error);
+    }
+  }, [settings.soundEnabled, talkPlayer]);
+
   return (
-    <AudioControlsContext.Provider value={{ playSoundEffect, setMusicEnabled }}>
+    <AudioControlsContext.Provider
+      value={{ playSoundEffect, playTalkSoundEffect, setMusicEnabled }}
+    >
       {children}
     </AudioControlsContext.Provider>
   );
@@ -77,6 +95,10 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 
 export function useSoundEffect() {
   return useAudioControls().playSoundEffect;
+}
+
+export function useTalkSoundEffect() {
+  return useAudioControls().playTalkSoundEffect;
 }
 
 export function useMusicControl() {

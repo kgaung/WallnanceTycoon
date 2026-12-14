@@ -6,12 +6,13 @@ import Text from '@/src/components/LocalizedText';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
-import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, X, Users, Vibrate, Moon, Globe, Save } from 'lucide-react-native';
+import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, Users, Vibrate, Moon, Globe, Save } from 'lucide-react-native';
 import GameButton from '@/src/components/buttons/GameButton';
 import { useRouter } from 'expo-router';
 import { useSettings } from '@/src/hooks/settings/useSettings';
 import { useTranslation } from '@/src/hooks/settings/translations';
 import { useMusicControl } from '@/src/components/AudioProvider';
+import { useTycoonTutorial } from '@/src/components/tutorial/TycoonTutorial';
 
 export default function SettingsScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
@@ -19,13 +20,13 @@ export default function SettingsScreen() {
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
 
-  const [showHowToPlay, setShowHowToPlay] = useState(false);
   const { companyName: username, setCompanyName: setUsername } = useCompanyName();
   const [editingField, setEditingField] = useState<'profile' | null>(null);
   const [tempInputValue, setTempInputValue] = useState('');
   const { settings, updateSetting, resetSettings } = useSettings();
   const t = useTranslation();
   const setMusicEnabled = useMusicControl();
+  const openTutorial = useTycoonTutorial((state) => state.openTutorial);
 
   const handleResetProgress = () => {
     Alert.alert(
@@ -115,7 +116,7 @@ export default function SettingsScreen() {
 
         <TouchableOpacity
           style={[styles.howToPlayButton, isSmallScreen && styles.howToPlayButtonSmall]}
-          onPress={() => setShowHowToPlay(true)}
+          onPress={openTutorial}
         >
           <View style={styles.howToPlayContent}>
             <BookOpen size={isSmallScreen ? 20 : 24} color={Colors.primary[600]} />
@@ -124,7 +125,7 @@ export default function SettingsScreen() {
                 How to Play
               </Text>
               <Text style={[styles.howToPlaySubtitle, isSmallScreen && styles.howToPlaySubtitleSmall]}>
-                Learn game mechanics and strategies
+                Meet Mochi and learn the basics
               </Text>
             </View>
           </View>
@@ -421,76 +422,6 @@ export default function SettingsScreen() {
         </View>
       </Modal>
 
-      <Modal
-        visible={showHowToPlay}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setShowHowToPlay(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={[styles.howToPlayModalContent, isSmallScreen && styles.howToPlayModalContentSmall]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, isSmallScreen && styles.modalTitleSmall]}>
-                How To Play
-              </Text>
-              <TouchableOpacity
-                style={styles.closeButton}
-                onPress={() => setShowHowToPlay(false)}
-              >
-                <X size={isSmallScreen ? 20 : 24} color={Colors.neutral[600]} />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator={false}>
-              <View style={[styles.tutorialSection, isSmallScreen && styles.tutorialSectionSmall]}>
-                <Text style={[styles.tutorialTitle, isSmallScreen && styles.tutorialTitleSmall]}>
-                  Getting Started
-                </Text>
-                <Text style={[styles.tutorialText, isSmallScreen && styles.tutorialTextSmall]}>
-                  Welcome to Wallnance Tycoon! Your goal is to become a top meme coin tycoon by trading, investing, and outsmarting AI competitors.
-                  Start by collecting coins, making smart decisions in the market, and growing your net worth.
-                </Text>
-              </View>
-
-              <View style={[styles.tutorialSection, isSmallScreen && styles.tutorialSectionSmall]}>
-                <Text style={[styles.tutorialTitle, isSmallScreen && styles.tutorialTitleSmall]}>
-                  Making Money
-                </Text>
-                <Text style={[styles.tutorialText, isSmallScreen && styles.tutorialTextSmall]}>
-                  Generate coins through mining operations. The market value fluctuates based on
-                  supply and demand. Sell coins at high prices and buy when prices drop to maximize profits.
-                </Text>
-              </View>
-
-              <View style={[styles.tutorialSection, isSmallScreen && styles.tutorialSectionSmall]}>
-                <Text style={[styles.tutorialTitle, isSmallScreen && styles.tutorialTitleSmall]}>
-                  Building Your Team
-                </Text>
-                <Text style={[styles.tutorialText, isSmallScreen && styles.tutorialTextSmall]}>
-                  Compete against AI investors and evolve your strategy. Your decisions impact your performance — time your trades, react to news, and dominate the leaderboard.
-                </Text>
-              </View>
-
-              <View style={[styles.tutorialSection, isSmallScreen && styles.tutorialSectionSmall]}>
-                <Text style={[styles.tutorialTitle, isSmallScreen && styles.tutorialTitleSmall]}>
-                  Market Strategies
-                </Text>
-                <Text style={[styles.tutorialText, isSmallScreen && styles.tutorialTextSmall]}>
-                  Watch market trends and invest wisely. Participate in special events for bonuses and
-                  collaborate with other players for mutual benefits.
-                </Text>
-              </View>
-            </ScrollView>
-
-            <GameButton
-              title="Got it!"
-              onPress={() => setShowHowToPlay(false)}
-              style={[styles.closeModalButton, isSmallScreen && styles.closeModalButtonSmall]}
-              textStyle={[styles.closeModalButtonText, isSmallScreen && styles.closeModalButtonTextSmall]}
-            />
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -712,78 +643,6 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     fontSize: 16,
   },
   saveButtonTextSmall: {
-    fontSize: 14,
-  },
-  howToPlayModalContent: {
-    backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.md,
-    width: '95%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    paddingTop: Layout.spacing.xl,
-    paddingBottom: Layout.spacing.xl,
-    paddingHorizontal: Layout.spacing.lg,
-    maxHeight: '90%',
-    ...Layout.shadows.medium,
-  },
-  howToPlayModalContentSmall: {
-    width: '98%',
-    paddingTop: Layout.spacing.lg,
-    paddingBottom: Layout.spacing.lg,
-    paddingHorizontal: Layout.spacing.md,
-    maxHeight: '95%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: Layout.spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[200],
-  },
-  closeButton: {
-    padding: Layout.spacing.xs,
-  },
-  modalScroll: {
-    padding: Layout.spacing.lg,
-  },
-  tutorialSection: {
-    marginBottom: Layout.spacing.xl,
-  },
-  tutorialSectionSmall: {
-    marginBottom: Layout.spacing.lg,
-  },
-  tutorialTitle: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 20,
-    color: Colors.primary[600],
-    marginBottom: Layout.spacing.md,
-  },
-  tutorialTitleSmall: {
-    fontSize: 16,
-    marginBottom: Layout.spacing.sm,
-  },
-  tutorialText: {
-    fontFamily: 'Nunito-Regular',
-    fontSize: 16,
-    color: Colors.neutral[700],
-    lineHeight: 24,
-  },
-  tutorialTextSmall: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  closeModalButton: {
-    margin: Layout.spacing.lg,
-    backgroundColor: Colors.primary[500],
-  },
-  closeModalButtonSmall: {
-    margin: Layout.spacing.md,
-  },
-  closeModalButtonText: {
-    fontSize: 16,
-  },
-  closeModalButtonTextSmall: {
     fontSize: 14,
   },
 });

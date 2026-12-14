@@ -1,6 +1,8 @@
 📦 Wallnance Tycoon – Changelog
 [Unreleased]
 
+🐾 Added Mochi's animated tutorial dialogue with an original retro pixel voice effect that follows the Sound Effects setting.
+
 [v1.9.0] - 2026-12-14
 🧺 Added direct selling from Assets with a quantity editor, sell-all shortcut, proceeds estimate, input validation, and visible trade errors. Players can now sell partial or full holdings without searching for them in Market.
 
