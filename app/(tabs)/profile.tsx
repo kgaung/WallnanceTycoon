@@ -14,6 +14,7 @@ export default function ProfileScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
+  const isNarrowScreen = width < 360;
   const isTablet = width >= 768;
   
   const { balance, portfolio, playerStats, getEquityValue } = usePlayerFinances();
@@ -84,18 +85,39 @@ export default function ProfileScreen() {
     <View style={styles.container}>
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.contentContainer}>
         {/* Profile Header */}
-        <View style={[styles.profileHeader, isSmallScreen && styles.profileHeaderSmall]}>
-          <View style={[styles.avatarContainer, isSmallScreen && styles.avatarContainerSmall]}>
+        <View style={[
+          styles.profileHeader,
+          isSmallScreen && styles.profileHeaderSmall,
+          isNarrowScreen && styles.profileHeaderNarrow,
+        ]}>
+          <View style={[
+            styles.avatarContainer,
+            isSmallScreen && styles.avatarContainerSmall,
+            isNarrowScreen && styles.avatarContainerNarrow,
+          ]}>
             <User size={isSmallScreen ? 40 : 60} color={Colors.primary[600]} />
           </View>
-          <View style={styles.profileInfo}>
-            <Text style={[styles.username, isSmallScreen && styles.usernameSmall]}>
+          <View style={[styles.profileInfo, isNarrowScreen && styles.profileInfoNarrow]}>
+            <Text style={[
+              styles.username,
+              isSmallScreen && styles.usernameSmall,
+              isNarrowScreen && styles.profileTextCentered,
+            ]}>
               {companyName || 'Trader'}
             </Text>
-            <Text style={[styles.level, isSmallScreen && styles.levelSmall]}>
+            <Text style={[
+              styles.level,
+              isSmallScreen && styles.levelSmall,
+              isNarrowScreen && styles.profileTextCentered,
+            ]}>
               Level {level} • {totalPoints} Points
             </Text>
-            <Text style={styles.cashBalance}>Cash · ${balance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+            <Text style={[
+              styles.cashBalance,
+              isNarrowScreen && styles.profileTextCentered,
+            ]}>
+              Cash · ${balance.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            </Text>
             <View style={[styles.xpBar, isSmallScreen && styles.xpBarSmall]}>
               <View 
                 style={[
@@ -104,7 +126,11 @@ export default function ProfileScreen() {
                 ]} 
               />
             </View>
-            <Text style={[styles.xpText, isSmallScreen && styles.xpTextSmall]}>
+            <Text style={[
+              styles.xpText,
+              isSmallScreen && styles.xpTextSmall,
+              isNarrowScreen && styles.profileTextCentered,
+            ]}>
               {currentLevelXP}/{nextLevelXP} XP to next level
             </Text>
           </View>
@@ -112,7 +138,10 @@ export default function ProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel="Edit profile name"
             onPress={openProfileEditor}
-            style={styles.editProfileButton}
+            style={[
+              styles.editProfileButton,
+              isNarrowScreen && styles.editProfileButtonNarrow,
+            ]}
           >
             <Pencil size={15} color={Colors.primary[700]} />
             <Text style={styles.editProfileButtonText}>Edit</Text>
@@ -122,11 +151,11 @@ export default function ProfileScreen() {
         {/* Tab Navigation */}
         <View style={[styles.tabContainer, isSmallScreen && styles.tabContainerSmall]}>
           {[
-            { key: 'overview', label: 'Overview', icon: User },
-            { key: 'achievements', label: 'Achievements', icon: Trophy },
-            { key: 'stats', label: 'Stats', icon: TrendingUp },
-            { key: 'badges', label: 'Badges', icon: Award },
-          ].map(({ key, label, icon: Icon }) => (
+            { key: 'overview', label: 'Overview', shortLabel: 'Home', icon: User },
+            { key: 'achievements', label: 'Achievements', shortLabel: 'Awards', icon: Trophy },
+            { key: 'stats', label: 'Stats', shortLabel: 'Stats', icon: TrendingUp },
+            { key: 'badges', label: 'Badges', shortLabel: 'Badges', icon: Award },
+          ].map(({ key, label, shortLabel, icon: Icon }) => (
             <TouchableOpacity
               key={key}
               style={[
@@ -144,7 +173,7 @@ export default function ProfileScreen() {
                 selectedTab === key && styles.activeTabText,
                 isSmallScreen && styles.tabTextSmall
               ]}>
-                {isSmallScreen ? label.slice(0, 4) : label}
+                {isSmallScreen ? shortLabel : label}
               </Text>
             </TouchableOpacity>
           ))}
@@ -448,6 +477,12 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     padding: Layout.spacing.md,
     marginBottom: Layout.spacing.md,
   },
+  profileHeaderNarrow: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingTop: Layout.spacing.xxl,
+    position: 'relative',
+  },
   avatarContainer: {
     width: 80,
     height: 80,
@@ -463,8 +498,19 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     borderRadius: 30,
     marginRight: Layout.spacing.md,
   },
+  avatarContainerNarrow: {
+    alignSelf: 'center',
+    marginRight: 0,
+  },
   profileInfo: {
     flex: 1,
+  },
+  profileInfoNarrow: {
+    width: '100%',
+    flex: 0,
+  },
+  profileTextCentered: {
+    textAlign: 'center',
   },
   username: {
     fontFamily: 'Nunito-Bold',
@@ -835,6 +881,11 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 11,
     paddingVertical: 8,
+  },
+  editProfileButtonNarrow: {
+    position: 'absolute',
+    top: Layout.spacing.sm,
+    right: Layout.spacing.sm,
   },
   editProfileButtonText: {
     fontFamily: 'Nunito-Bold',

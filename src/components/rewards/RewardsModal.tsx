@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, View, StyleSheet, Modal, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Text from '@/src/components/LocalizedText';
-import { Gift, Coins, Star, X, TrendingUp, Calendar, Zap, Crown, Lock } from 'lucide-react-native';
+import { Gift, Coins, Star, X, TrendingUp, Calendar } from 'lucide-react-native';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
@@ -25,12 +25,8 @@ export default function RewardsModal({ visible, onClose }: Props) {
     refreshRewards,
     getPlayerLevel, 
     getRecentTransactions,
-    canAccessPremiumFeature,
-    getFeatureUnlockRequirement,
-    getTradingPowerValue,
     POINT_TO_COIN_RATE,
     POINT_TO_WLC_RATE,
-    WLC_TO_TRADING_POWER_RATE 
   } = useRewardsSystem();
   
   const {
@@ -41,18 +37,11 @@ export default function RewardsModal({ visible, onClose }: Props) {
   
   const [isClaiming, setIsClaiming] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
-  const [claimedAmount, setClaimedAmount] = useState({ 
-    points: 0, 
-    coins: 0, 
-    wlc: 0, 
-    tradingPower: 0,
-    newFeatures: [] as string[]
-  });
-  const [selectedTab, setSelectedTab] = useState<'rewards' | 'premium' | 'history'>('rewards');
+  const [claimedAmount, setClaimedAmount] = useState({ points: 0, coins: 0, wlc: 0 });
+  const [selectedTab, setSelectedTab] = useState<'rewards' | 'history'>('rewards');
 
   const { level, currentLevelPoints, nextLevelPoints } = getPlayerLevel();
   const recentTransactions = getRecentTransactions(8);
-  const tradingPowerValue = getTradingPowerValue(wlcBalance);
 
   useEffect(() => {
     if (visible) {
@@ -64,9 +53,8 @@ export default function RewardsModal({ visible, onClose }: Props) {
 
   const handleClaimRewards = async () => {
     if (rewards.unclaimedRewards.points === 0 && 
-        rewards.unclaimedRewards.coins === 0 && 
-        rewards.unclaimedRewards.wlc === 0 &&
-        rewards.unclaimedRewards.tradingPower === 0) {
+        rewards.unclaimedRewards.coins === 0 &&
+        rewards.unclaimedRewards.wlc === 0) {
       return;
     }
 
@@ -75,9 +63,9 @@ export default function RewardsModal({ visible, onClose }: Props) {
       if (financeIsLoading) {
         throw new Error('Your wallets are still loading. Please try again.');
       }
-      const claimed = await claimRewards(async (currencies) => {
-        await creditRewardCurrencies(currencies.coins, currencies.wlc);
-      }, wlcBalance);
+      const claimed = await claimRewards(async (currencies, idempotencyKey) => {
+        await creditRewardCurrencies(currencies.coins, currencies.wlc, idempotencyKey);
+      });
       
       setClaimedAmount(claimed);
       setShowSuccess(true);
@@ -98,30 +86,7 @@ export default function RewardsModal({ visible, onClose }: Props) {
 
   const hasUnclaimedRewards = rewards.unclaimedRewards.points > 0 || 
                              rewards.unclaimedRewards.coins > 0 || 
-                             rewards.unclaimedRewards.wlc > 0 ||
-                             rewards.unclaimedRewards.tradingPower > 0;
-
-  const getPremiumFeatureIcon = (feature: string) => {
-    switch (feature) {
-      case 'advancedCharts': return '📊';
-      case 'exclusiveContent': return '🎓';
-      case 'portfolioAnalytics': return '📈';
-      case 'tradingSignals': return '🔔';
-      case 'prioritySupport': return '👑';
-      default: return '⭐';
-    }
-  };
-
-  const getPremiumFeatureName = (feature: string) => {
-    switch (feature) {
-      case 'advancedCharts': return 'Advanced Charts';
-      case 'exclusiveContent': return 'Exclusive Content';
-      case 'portfolioAnalytics': return 'Portfolio Analytics';
-      case 'tradingSignals': return 'Trading Signals';
-      case 'prioritySupport': return 'Priority Support';
-      default: return feature;
-    }
-  };
+                             rewards.unclaimedRewards.wlc > 0;
 
   return (
     <Modal
@@ -167,26 +132,6 @@ export default function RewardsModal({ visible, onClose }: Props) {
             <TouchableOpacity
               style={[
                 styles.tab,
-                selectedTab === 'premium' && styles.activeTab,
-                isSmallScreen && styles.tabSmall
-              ]}
-              onPress={() => setSelectedTab('premium')}
-            >
-              <Crown size={isSmallScreen ? 16 : 20} color={
-                selectedTab === 'premium' ? Colors.primary[600] : Colors.neutral[400]
-              } />
-              <Text style={[
-                styles.tabText,
-                selectedTab === 'premium' && styles.activeTabText,
-                isSmallScreen && styles.tabTextSmall
-              ]}>
-                Premium
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.tab,
                 selectedTab === 'history' && styles.activeTab,
                 isSmallScreen && styles.tabSmall
               ]}
@@ -213,14 +158,8 @@ export default function RewardsModal({ visible, onClose }: Props) {
                   🎉 Rewards Claimed Successfully!
                 </Text>
                 <Text style={[styles.successDetails, isSmallScreen && styles.successDetailsSmall]}>
-                  +{claimedAmount.coins.toLocaleString()} coins, +{claimedAmount.wlc} WLC
-                  {claimedAmount.tradingPower > 0 && `, +${claimedAmount.tradingPower} Trading Power`}
+                  +{claimedAmount.points.toLocaleString()} points, +{claimedAmount.coins.toLocaleString()} coins, +{claimedAmount.wlc} WLC
                 </Text>
-                {claimedAmount.newFeatures.length > 0 && (
-                  <Text style={[styles.newFeaturesText, isSmallScreen && styles.newFeaturesTextSmall]}>
-                    🔓 New features unlocked: {claimedAmount.newFeatures.map(getPremiumFeatureName).join(', ')}
-                  </Text>
-                )}
               </View>
             )}
 
@@ -233,12 +172,6 @@ export default function RewardsModal({ visible, onClose }: Props) {
                     <Text style={[styles.levelTitle, isSmallScreen && styles.levelTitleSmall]}>
                       Level {level} Trader
                     </Text>
-                    <View style={[styles.tradingPowerBadge, isSmallScreen && styles.tradingPowerBadgeSmall]}>
-                      <Zap size={isSmallScreen ? 12 : 14} color={Colors.accent[600]} />
-                      <Text style={[styles.tradingPowerText, isSmallScreen && styles.tradingPowerTextSmall]}>
-                        {tradingPowerValue} TP
-                      </Text>
-                    </View>
                   </View>
                   <View style={[styles.progressContainer, isSmallScreen && styles.progressContainerSmall]}>
                     <View style={[styles.progressBar, isSmallScreen && styles.progressBarSmall]}>
@@ -292,23 +225,14 @@ export default function RewardsModal({ visible, onClose }: Props) {
                       </Text>
                     </View>
 
-                    <View style={[styles.rewardItem, isSmallScreen && styles.rewardItemSmall]}>
-                      <Text style={[styles.rewardIcon, isSmallScreen && styles.rewardIconSmall]}>⚡</Text>
-                      <Text style={[styles.rewardAmount, isSmallScreen && styles.rewardAmountSmall]}>
-                        {rewards.unclaimedRewards.tradingPower}
-                      </Text>
-                      <Text style={[styles.rewardLabel, isSmallScreen && styles.rewardLabelSmall]}>
-                        Trading Power
-                      </Text>
-                    </View>
                   </View>
 
                   <GameButton
                     title={isClaiming ? "Claiming..." : "Claim All Rewards"}
                     onPress={handleClaimRewards}
                     disabled={!hasUnclaimedRewards || isClaiming}
+                    variant="success"
                     style={[
-                      styles.claimButton,
                       !hasUnclaimedRewards && styles.claimButtonDisabled,
                       isSmallScreen && styles.claimButtonSmall
                     ]}
@@ -358,85 +282,6 @@ export default function RewardsModal({ visible, onClose }: Props) {
                         Best Streak
                       </Text>
                     </View>
-                  </View>
-                </View>
-              </>
-            )}
-
-            {selectedTab === 'premium' && (
-              <>
-                {/* Premium Features */}
-                <View style={[styles.premiumCard, isSmallScreen && styles.premiumCardSmall]}>
-                  <Text style={[styles.cardTitle, isSmallScreen && styles.cardTitleSmall]}>
-                    👑 Premium Features
-                  </Text>
-                  <Text style={[styles.premiumSubtitle, isSmallScreen && styles.premiumSubtitleSmall]}>
-                    Unlock exclusive features with WLC tokens
-                  </Text>
-                  
-                  {Object.keys(rewards.premiumFeatures).map((feature) => {
-                    const featureKey = feature as keyof typeof rewards.premiumFeatures;
-                    const requirement = getFeatureUnlockRequirement(featureKey);
-                    const unlocked = canAccessPremiumFeature(featureKey, wlcBalance);
-                    return (
-                      <View key={feature} style={[styles.featureItem, isSmallScreen && styles.featureItemSmall]}>
-                        <View style={styles.featureInfo}>
-                          <Text style={[styles.featureIcon, isSmallScreen && styles.featureIconSmall]}>
-                            {getPremiumFeatureIcon(feature)}
-                          </Text>
-                          <View style={styles.featureText}>
-                            <Text style={[
-                              styles.featureName,
-                              unlocked && styles.featureNameUnlocked,
-                              isSmallScreen && styles.featureNameSmall
-                            ]}>
-                              {getPremiumFeatureName(feature)}
-                            </Text>
-                            <Text style={[styles.featureRequirement, isSmallScreen && styles.featureRequirementSmall]}>
-                              Requires {requirement} WLC
-                            </Text>
-                          </View>
-                        </View>
-                        <View style={styles.featureStatus}>
-                          {unlocked ? (
-                            <View style={[styles.unlockedBadge, isSmallScreen && styles.unlockedBadgeSmall]}>
-                              <Text style={[styles.unlockedText, isSmallScreen && styles.unlockedTextSmall]}>
-                                ✓ Unlocked
-                              </Text>
-                            </View>
-                          ) : (
-                            <View style={[styles.lockedBadge, isSmallScreen && styles.lockedBadgeSmall]}>
-                              <Lock size={isSmallScreen ? 12 : 14} color={Colors.neutral[400]} />
-                            </View>
-                          )}
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-
-                {/* Trading Power Usage */}
-                <View style={[styles.tradingPowerCard, isSmallScreen && styles.tradingPowerCardSmall]}>
-                  <Text style={[styles.cardTitle, isSmallScreen && styles.cardTitleSmall]}>
-                    ⚡ Trading Power Benefits
-                  </Text>
-                  <Text style={[styles.tradingPowerBalance, isSmallScreen && styles.tradingPowerBalanceSmall]}>
-                    Available: {tradingPowerValue} TP
-                  </Text>
-                  
-                  <View style={[styles.benefitsList, isSmallScreen && styles.benefitsListSmall]}>
-                    <Text style={[styles.benefitItem, isSmallScreen && styles.benefitItemSmall]}>
-                      • 50% reduced trading fees (10 TP per trade)
-                    </Text>
-                    <Text style={[styles.benefitItem, isSmallScreen && styles.benefitItemSmall]}>
-                      • Access to premium market data (25 TP per day)
-                    </Text>
-                    <Text style={[styles.benefitItem, isSmallScreen && styles.benefitItemSmall]}>
-                      • Early access to new features (100 TP)
-                    </Text>
-                    <Text style={[styles.benefitItem, isSmallScreen && styles.benefitItemSmall]}>
-                      • Exclusive trading competitions (50 TP entry)
-                    </Text>
                   </View>
                 </View>
               </>
@@ -544,21 +389,19 @@ export default function RewardsModal({ visible, onClose }: Props) {
               </>
             )}
 
-            {/* Exchange Rates */}
-            <View style={[styles.exchangeCard, isSmallScreen && styles.exchangeCardSmall]}>
-              <Text style={[styles.cardTitle, isSmallScreen && styles.cardTitleSmall]}>
-                💱 Exchange Rates
-              </Text>
-              <Text style={[styles.exchangeRate, isSmallScreen && styles.exchangeRateSmall]}>
-                1 Point = {POINT_TO_COIN_RATE} Coins
-              </Text>
-              <Text style={[styles.exchangeRate, isSmallScreen && styles.exchangeRateSmall]}>
-                {POINT_TO_WLC_RATE} Points = 1 WLC
-              </Text>
-              <Text style={[styles.exchangeRate, isSmallScreen && styles.exchangeRateSmall]}>
-                1 WLC = {WLC_TO_TRADING_POWER_RATE} Trading Power
-              </Text>
-            </View>
+            {selectedTab === 'rewards' && (
+              <View style={[styles.exchangeCard, isSmallScreen && styles.exchangeCardSmall]}>
+                <Text style={[styles.cardTitle, isSmallScreen && styles.cardTitleSmall]}>
+                  💱 Exchange Rates
+                </Text>
+                <Text style={[styles.exchangeRate, isSmallScreen && styles.exchangeRateSmall]}>
+                  1 Point = {POINT_TO_COIN_RATE} Coins
+                </Text>
+                <Text style={[styles.exchangeRate, isSmallScreen && styles.exchangeRateSmall]}>
+                  {POINT_TO_WLC_RATE} Points = 1 WLC
+                </Text>
+              </View>
+            )}
           </ScrollView>
         </View>
       </View>
@@ -677,14 +520,6 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   successDetailsSmall: {
     fontSize: 12,
   },
-  newFeaturesText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 14,
-    color: Colors.warning[700],
-  },
-  newFeaturesTextSmall: {
-    fontSize: 12,
-  },
   levelCard: {
     backgroundColor: Colors.warning[50],
     borderRadius: Layout.borderRadius.md,
@@ -709,28 +544,6 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   levelTitleSmall: {
     fontSize: 16,
-  },
-  tradingPowerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.accent[100],
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  tradingPowerBadgeSmall: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    gap: 2,
-  },
-  tradingPowerText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 12,
-    color: Colors.accent[700],
-  },
-  tradingPowerTextSmall: {
-    fontSize: 10,
   },
   progressContainer: {
     gap: 4,
@@ -822,9 +635,6 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   rewardLabelSmall: {
     fontSize: 8,
   },
-  claimButton: {
-    backgroundColor: Colors.success[500],
-  },
   claimButtonSmall: {
     paddingVertical: Layout.spacing.sm,
   },
@@ -882,136 +692,6 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   milestoneLabelSmall: {
     fontSize: 8,
-  },
-  premiumCard: {
-    backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.md,
-    padding: Layout.spacing.md,
-    marginBottom: Layout.spacing.lg,
-    ...Layout.shadows.small,
-  },
-  premiumCardSmall: {
-    padding: Layout.spacing.sm,
-    marginBottom: Layout.spacing.md,
-  },
-  premiumSubtitle: {
-    fontFamily: 'Nunito-Regular',
-    fontSize: 14,
-    color: Colors.neutral[600],
-    marginBottom: Layout.spacing.md,
-  },
-  premiumSubtitleSmall: {
-    fontSize: 12,
-    marginBottom: Layout.spacing.sm,
-  },
-  featureItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Layout.spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[200],
-  },
-  featureItemSmall: {
-    paddingVertical: Layout.spacing.xs,
-  },
-  featureInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    gap: Layout.spacing.sm,
-  },
-  featureIcon: {
-    fontSize: 20,
-  },
-  featureIconSmall: {
-    fontSize: 16,
-  },
-  featureText: {
-    flex: 1,
-  },
-  featureName: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 14,
-    color: Colors.neutral[600],
-    marginBottom: 2,
-  },
-  featureNameSmall: {
-    fontSize: 12,
-  },
-  featureNameUnlocked: {
-    color: Colors.success[600],
-  },
-  featureRequirement: {
-    fontFamily: 'Nunito-Regular',
-    fontSize: 12,
-    color: Colors.neutral[500],
-  },
-  featureRequirementSmall: {
-    fontSize: 10,
-  },
-  featureStatus: {
-    alignItems: 'center',
-  },
-  unlockedBadge: {
-    backgroundColor: Colors.success[100],
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  unlockedBadgeSmall: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  unlockedText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 10,
-    color: Colors.success[600],
-  },
-  unlockedTextSmall: {
-    fontSize: 8,
-  },
-  lockedBadge: {
-    padding: 4,
-  },
-  lockedBadgeSmall: {
-    padding: 2,
-  },
-  tradingPowerCard: {
-    backgroundColor: Colors.accent[50],
-    borderRadius: Layout.borderRadius.md,
-    padding: Layout.spacing.md,
-    marginBottom: Layout.spacing.lg,
-  },
-  tradingPowerCardSmall: {
-    padding: Layout.spacing.sm,
-    marginBottom: Layout.spacing.md,
-  },
-  tradingPowerBalance: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 16,
-    color: Colors.accent[700],
-    marginBottom: Layout.spacing.md,
-  },
-  tradingPowerBalanceSmall: {
-    fontSize: 14,
-    marginBottom: Layout.spacing.sm,
-  },
-  benefitsList: {
-    gap: Layout.spacing.xs,
-  },
-  benefitsListSmall: {
-    gap: Layout.spacing.xs / 2,
-  },
-  benefitItem: {
-    fontFamily: 'Nunito-Regular',
-    fontSize: 12,
-    color: Colors.accent[600],
-    lineHeight: 18,
-  },
-  benefitItemSmall: {
-    fontSize: 10,
-    lineHeight: 16,
   },
   statsCard: {
     backgroundColor: Colors.card,

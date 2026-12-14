@@ -7,7 +7,8 @@ import {
   Platform,
   KeyboardAvoidingView,
   ScrollView,
-  TouchableOpacity
+  TouchableOpacity,
+  useWindowDimensions
 } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import { router } from 'expo-router';
@@ -17,11 +18,13 @@ import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import GameButton from '../buttons/GameButton';
 import { useCompanyName } from '../../hooks/useCompanyName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ArrowRight, Sprout } from 'lucide-react-native';
 
 const PLAYER_NAMES_KEY = '@wallnance_player_names';
 
 export default function StartupScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
+  const { width } = useWindowDimensions();
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [nameError, setNameError] = useState('');
   const [previousPlayers, setPreviousPlayers] = useState<string[]>([]);
@@ -67,9 +70,44 @@ export default function StartupScreen() {
 
   const loadPreviousPlayers = async () => {
     try {
-      const names = await AsyncStorage.getItem(PLAYER_NAMES_KEY);
+      const [names, gameData] = await Promise.all([
+        AsyncStorage.getItem(PLAYER_NAMES_KEY),
+        AsyncStorage.getItem('gameData'),
+      ]);
+      let storedNames: string[] = [];
       if (names) {
-        setPreviousPlayers(JSON.parse(names));
+        try {
+          const parsedNames: unknown = JSON.parse(names);
+          if (Array.isArray(parsedNames)) {
+            storedNames = parsedNames
+              .filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
+              .map((name) => name.trim());
+          }
+        } catch (error) {
+          console.error('Error parsing previous player names:', error);
+        }
+      }
+
+      let savedPlayerName = '';
+      if (gameData) {
+        try {
+          const parsedGameData: unknown = JSON.parse(gameData);
+          const playerName =
+            typeof parsedGameData === 'object' &&
+            parsedGameData !== null &&
+            'playerName' in parsedGameData
+              ? parsedGameData.playerName
+              : undefined;
+          savedPlayerName = typeof playerName === 'string' ? playerName.trim() : '';
+        } catch (error) {
+          console.error('Error parsing saved player data:', error);
+        }
+      }
+      const players = [...new Set([savedPlayerName, ...storedNames].filter(Boolean))].slice(0, 5);
+
+      setPreviousPlayers(players);
+      if (savedPlayerName && !storedNames.includes(savedPlayerName)) {
+        await AsyncStorage.setItem(PLAYER_NAMES_KEY, JSON.stringify(players));
       }
     } catch (error) {
       console.error('Error loading previous names:', error);
@@ -166,12 +204,22 @@ export default function StartupScreen() {
             </View>
             <View style={styles.heroTop}>
               <View style={styles.heroCopy}>
-                <Text style={styles.logoTitle}>WALLNANCE</Text>
+                <Text
+                  style={[
+                    styles.logoTitle,
+                    width < 420 && styles.compactLogoTitle,
+                    width < 360 && styles.extraCompactLogoTitle,
+                  ]}
+                >
+                  WALLNANCE
+                </Text>
                 <Text style={styles.logoSubtitle}>TYCOON</Text>
               </View>
               <Animated.View
                 style={[
                   styles.heroMascot,
+                  width < 420 && styles.compactHeroMascot,
+                  width < 360 && styles.extraCompactHeroMascot,
                   {
                     transform: [{
                       translateY: floatAnim.interpolate({
@@ -182,7 +230,7 @@ export default function StartupScreen() {
                   },
                 ]}
               >
-                <Text style={styles.heroMascotText}>🏡</Text>
+                <Text style={[styles.heroMascotText, width < 420 && styles.compactHeroMascotText]}>🏡</Text>
               </Animated.View>
             </View>
             <Text style={styles.subtitle}>Grow a tiny trading desk into a thriving empire.</Text>
@@ -196,23 +244,36 @@ export default function StartupScreen() {
           
           {previousPlayers.length > 0 && !isCreatingNewPlayer && (
             <View style={styles.previousNamesContainer}>
-              <Text style={styles.previousNamesTitle}>Welcome back, tycoon</Text>
-              <Text style={styles.previousNamesHint}>Choose a saved player to continue.</Text>
-              {previousPlayers.map((name, index) => (
+              <Text style={styles.previousNamesEyebrow}>YOUR LITTLE MARKET IS WAITING</Text>
+              <Text style={styles.previousNamesTitle}>
+                Welcome back, {previousPlayers[0]}!
+              </Text>
+              <Text style={styles.previousNamesHint}>Choose a player and pick up where you left off.</Text>
+              {previousPlayers.map((name) => (
                 <TouchableOpacity
-                  key={index}
+                  key={name}
                   style={styles.previousNameButton}
                   onPress={() => handleSelectPreviousPlayer(name)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Continue as ${name}`}
                 >
-                  <Text style={styles.previousNameText}>{name}</Text>
+                  <View style={styles.previousPlayerIcon}>
+                    <Sprout size={22} color={Colors.primary[600]} />
+                  </View>
+                  <View style={styles.previousPlayerCopy}>
+                    <Text numberOfLines={1} style={styles.previousNameText}>{name}</Text>
+                    <Text style={styles.previousPlayerHint}>Continue your town</Text>
+                  </View>
+                  <ArrowRight size={20} color={Colors.secondary[700]} />
                 </TouchableOpacity>
               ))}
               <TouchableOpacity
                 style={styles.newPlayerButton}
                 onPress={() => setIsCreatingNewPlayer(true)}
                 activeOpacity={0.8}
+                accessibilityRole="button"
               >
-                <Text style={styles.newPlayerButtonText}>＋ Start a new town</Text>
+                <Text style={styles.newPlayerButtonText}>＋ Create a new player</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -317,7 +378,17 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     borderRadius: 26,
     marginLeft: Layout.spacing.md,
   },
+  compactHeroMascot: {
+    width: 64,
+    height: 64,
+    borderRadius: 22,
+    marginLeft: Layout.spacing.sm,
+  },
+  extraCompactHeroMascot: {
+    display: 'none',
+  },
   heroMascotText: { fontSize: 43 },
+  compactHeroMascotText: { fontSize: 36 },
   gardenRow: {
     flexDirection: 'row',
     gap: Layout.spacing.sm,
@@ -354,8 +425,8 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     color: Colors.textSecondary,
     textAlign: 'center',
     fontSize: 13,
-    marginTop: -Layout.spacing.xs,
-    marginBottom: Layout.spacing.md,
+    lineHeight: 19,
+    marginBottom: Layout.spacing.lg,
   },
   previousNamesContainer: {
     width: '100%',
@@ -368,31 +439,62 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   previousNamesTitle: {
     fontFamily: 'Nunito-Bold',
-    fontSize: 20,
+    fontSize: 26,
     color: Colors.text,
-    marginBottom: Layout.spacing.md,
+    letterSpacing: -0.5,
     textAlign: 'center',
+    marginBottom: Layout.spacing.xs,
+  },
+  previousNamesEyebrow: {
+    fontFamily: 'Nunito-Bold',
+    fontSize: 10,
+    letterSpacing: 1.4,
+    color: Colors.secondary[700],
+    textAlign: 'center',
+    marginBottom: Layout.spacing.xs,
   },
   previousNameButton: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: Colors.background,
     borderRadius: Layout.borderRadius.md,
-    padding: Layout.spacing.md,
+    paddingHorizontal: Layout.spacing.md,
     marginBottom: Layout.spacing.sm,
     borderWidth: 1,
     borderColor: Colors.border,
+    gap: Layout.spacing.md,
+  },
+  previousPlayerIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.accent[100],
+  },
+  previousPlayerCopy: {
+    flex: 1,
+  },
+  previousPlayerHint: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 12,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
   previousNameText: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 16,
+    fontFamily: 'Nunito-Bold',
+    fontSize: 17,
     color: Colors.text,
-    textAlign: 'center',
   },
   newPlayerButton: {
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: Layout.borderRadius.md,
-    backgroundColor: Colors.accent[100],
+    backgroundColor: Colors.primary[50],
+    borderWidth: 1,
+    borderColor: Colors.primary[200],
     marginTop: Layout.spacing.sm,
   },
   newPlayerButtonText: {
@@ -457,6 +559,14 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     fontSize: 31,
     color: Colors.primary[700],
     letterSpacing: 1.2,
+  },
+  compactLogoTitle: {
+    fontSize: 25,
+    letterSpacing: 0.5,
+  },
+  extraCompactLogoTitle: {
+    fontSize: 22,
+    letterSpacing: 0.2,
   },
   logoSubtitle: {
     fontFamily: 'Nunito-Bold',

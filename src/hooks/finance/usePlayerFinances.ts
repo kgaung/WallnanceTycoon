@@ -105,8 +105,7 @@ export function usePlayerFinances() {
   const getCurrentAssetPrice = useCallback(
     (name: string, fallback: number): number => {
       const marketItem = getMarketItemByName(prices, name);
-      if (typeof marketItem === 'object') return marketItem.price;
-      return companyShares.find((share) => share.name === name)?.price ?? fallback;
+      return marketItem?.price ?? companyShares.find((share) => share.name === name)?.price ?? fallback;
     },
     [companyShares, prices]
   );
@@ -454,7 +453,7 @@ export function usePlayerFinances() {
   const buyFromMarket = async (name: string, quantity: number) => {
     const marketItem = getMarketItemByName(prices, name);
     const stock = companyShares.find((share) => share.name === name);
-    const price = typeof marketItem === 'object' ? marketItem.price : stock?.price;
+    const price = marketItem?.price ?? stock?.price;
     if (price === undefined) {
       throw new Error(`Asset "${name}" not found in market`);
     }

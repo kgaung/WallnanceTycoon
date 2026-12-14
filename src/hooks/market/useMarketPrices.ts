@@ -1,14 +1,15 @@
 // hooks/useMarketPrices.ts
-import { Key, useEffect } from 'react';
+import { useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMarketNews } from './useMarketNews';
 import { create } from 'zustand';
+import { recordMarketPriceHistory } from './priceHistory';
 
 type MarketItem = {
   total_volume?: number;
   current_price: number;
   category: string;
-  id: Key | null | 100000;
+  id: string | number | null;
   emoji: string;
   name: string;
   ticker: string;
@@ -49,7 +50,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meme',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -61,7 +61,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Layer1',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -73,7 +72,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meta',
-    total_volume: 0,
     current_price: 0
   },
   {
@@ -85,7 +83,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meme',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -97,7 +94,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Stable',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -109,7 +105,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meme',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -121,7 +116,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Utility',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -133,7 +127,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Utility',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -145,7 +138,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meta',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -157,7 +149,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meme',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -169,7 +160,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meta',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -181,7 +171,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Utility',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -193,7 +182,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'DEX',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -205,7 +193,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meme',
-    total_volume: 100000,
     current_price: 0
   },
   {
@@ -217,7 +204,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'GameFi',
-    total_volume: 0,
     current_price: 0
   },
   {
@@ -229,7 +215,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Layer1',
-    total_volume: 75000,
     current_price: 18.5
   },
   {
@@ -241,7 +226,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Stable',
-    total_volume: 68000,
     current_price: 2.4
   },
   {
@@ -253,7 +237,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meta',
-    total_volume: 92000,
     current_price: 34.2
   },
   {
@@ -265,7 +248,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Utility',
-    total_volume: 54000,
     current_price: 8.75
   },
   {
@@ -277,7 +259,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'DEX',
-    total_volume: 63000,
     current_price: 5.6
   },
   {
@@ -289,7 +270,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'GameFi',
-    total_volume: 71000,
     current_price: 12.35
   },
   {
@@ -301,7 +281,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Meme',
-    total_volume: 48000,
     current_price: 0.84
   },
   {
@@ -313,7 +292,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Utility',
-    total_volume: 81000,
     current_price: 16.8
   },
   {
@@ -325,7 +303,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'GameFi',
-    total_volume: 59000,
     current_price: 7.25
   },
   {
@@ -337,7 +314,6 @@ const defaultPrices: MarketItem[] = [
     change: 0,
     direction: 'same',
     category: 'Layer1',
-    total_volume: 86000,
     current_price: 22.1
   },
 ];
@@ -389,6 +365,7 @@ function persistPrices(prices: MarketItem[]): void {
 
 function updateSharedPrices(prices: MarketItem[]): void {
   useMarketPriceStore.setState({ prices });
+  recordMarketPriceHistory('coin', prices.map(({ id, price }) => ({ id: id === null ? null : String(id), price })));
   persistPrices(prices);
 }
 
@@ -425,16 +402,31 @@ function simulateMarketTick(getActiveImpacts: () => Record<string, number>): voi
 async function loadSavedPrices(generation: number): Promise<void> {
   try {
     const stored = await AsyncStorage.getItem('market_prices');
-    if (generation !== feedGeneration || feedUsers === 0 || !stored) return;
+    if (generation !== feedGeneration || feedUsers === 0) return;
+    if (!stored) {
+      const currentPrices = useMarketPriceStore.getState().prices;
+      recordMarketPriceHistory('coin', currentPrices.map(({ id, price }) => ({ id: id === null ? null : String(id), price })));
+      return;
+    }
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) throw new Error('Saved market prices are not a list.');
 
     const savedById = new Map(parsed.map((item: MarketItem) => [item.id, item]));
-    const merged = defaultPrices.map((item) => ({
-      ...item,
-      ...savedById.get(item.id),
-      newsMultiplier: savedById.get(item.id)?.newsMultiplier ?? 1,
-    }));
+    const merged = defaultPrices.map((item) => {
+      const saved = savedById.get(item.id);
+      const has24HourData = Number.isFinite(saved?.priceChangePercentage24h);
+      return {
+        ...item,
+        ...saved,
+        high24h: has24HourData ? saved?.high24h : undefined,
+        low24h: has24HourData ? saved?.low24h : undefined,
+        total_volume: has24HourData ? saved?.total_volume : undefined,
+        priceChangePercentage24h: has24HourData
+          ? saved?.priceChangePercentage24h
+          : undefined,
+        newsMultiplier: saved?.newsMultiplier ?? 1,
+      };
+    });
     updateSharedPrices(merged);
   } catch (error) {
     console.error('Error loading saved market prices:', error);
@@ -457,18 +449,21 @@ async function fetchMarketData(generation: number): Promise<void> {
 
       const multiplier = item.newsMultiplier ?? 1;
       const adjustedPrice = source.current_price * multiplier;
-      const dailyChange = ((1 + source.price_change_percentage_24h / 100) * multiplier - 1) * 100;
+      const dailyChange = Number.isFinite(source.price_change_percentage_24h)
+        ? source.price_change_percentage_24h
+        : undefined;
       return {
         ...item,
         price: parseFloat(adjustedPrice.toFixed(2)),
         current_price: parseFloat(adjustedPrice.toFixed(2)),
-        change: parseFloat(dailyChange.toFixed(2)),
-        direction: directionFor(dailyChange),
+        change: dailyChange === undefined ? item.change : parseFloat(dailyChange.toFixed(2)),
         high24h: source.high_24h * multiplier,
         low24h: source.low_24h * multiplier,
         total_volume: source.total_volume,
         volume24h: source.total_volume,
-        priceChangePercentage24h: parseFloat(dailyChange.toFixed(2)),
+        priceChangePercentage24h: dailyChange === undefined
+          ? undefined
+          : parseFloat(dailyChange.toFixed(2)),
       };
     });
     updateSharedPrices(updated);
@@ -510,7 +505,6 @@ export function useMarketPrices() {
   return prices;
 }
 
-export function getMarketItemByName(prices: MarketItem[], name: string): MarketItem | 100000 {
-  const found = prices.find(item => item.name === name);
-  return found !== undefined ? found : 100000;
+export function getMarketItemByName(prices: MarketItem[], name: string): MarketItem | undefined {
+  return prices.find(item => item.name === name);
 }

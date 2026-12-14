@@ -17,7 +17,16 @@ export default function DashboardButton({ icon: Icon, label, onPress }: Props) {
   const isSmallScreen = width < 400;
 
   return (
-    <Pressable style={[styles.button, isSmallScreen && styles.buttonSmall]} onPress={onPress}>
+    <Pressable
+      style={({ pressed }) => [
+        styles.button,
+        isSmallScreen && styles.buttonSmall,
+        pressed && styles.buttonPressed,
+      ]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
       <Icon size={isSmallScreen ? 20 : 24} color={Colors.primary[600]} />
       <Text style={[styles.label, isSmallScreen && styles.labelSmall]}>{label}</Text>
     </Pressable>
@@ -30,7 +39,9 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     minWidth: 140,
     flexBasis: '48%',
     backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.md,
+    borderRadius: Layout.borderRadius.lg,
+    borderWidth: 1,
+    borderColor: Colors.border,
     padding: Layout.spacing.md,
     alignItems: 'center',
     gap: Layout.spacing.sm,
@@ -40,6 +51,10 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     minWidth: 120,
     padding: Layout.spacing.sm,
     gap: Layout.spacing.xs,
+  },
+  buttonPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.98 }],
   },
   label: {
     fontFamily: 'Nunito-SemiBold',

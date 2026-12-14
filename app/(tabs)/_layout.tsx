@@ -6,7 +6,15 @@ import Text from '@/src/components/LocalizedText';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
-import { Chrome as Home, TrendingUp, Users, Trophy, Settings, User, Calendar } from 'lucide-react-native';
+import {
+  BookOpenText,
+  CalendarHeart,
+  House,
+  Settings2,
+  Sprout,
+  UserRound,
+  WalletCards,
+} from 'lucide-react-native';
 import { useTimeTracking } from '@/src/hooks/system/useTimeTracking';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -79,13 +87,13 @@ export default function TabLayout() {
 
   // Responsive, range-based config for Tab Bar
   const getTabBarConfig = () => {
-    const baseHeight = Math.min(80, Math.max(60, height * 0.1));
+    const baseHeight = isMobile ? 64 : Math.min(80, Math.max(60, height * 0.1));
     return {
       height: baseHeight,
-      iconSize: width >= 1024 ? 24 : width >= 768 ? 22 : width >= 400 ? 20 : 18,
+      iconSize: width >= 1024 ? 24 : 22,
       fontSize: width >= 1024 ? 14 : width >= 768 ? 13 : 12,
       padding: width >= 1024 ? 16 : width >= 768 ? 12 : 8,
-      showLabels: width >= 360,
+      showLabels: width >= 768,
       orientation: 'horizontal',
       maxWidth: width > 1440 ? 1280 : width > 1024 ? 1100 : undefined,
     };
@@ -106,11 +114,12 @@ export default function TabLayout() {
   const tabScreenOptions = {
     tabBarActiveTintColor: Colors.primary[700],
     tabBarInactiveTintColor: Colors.neutral[500],
+    tabBarShowLabel: config.showLabels,
     tabBarStyle: StyleSheet.flatten([
       styles.tabBar,
       {
         height: config.height,
-        paddingHorizontal: config.padding,
+        paddingHorizontal: width < 360 ? 0 : config.padding,
         paddingTop: config.padding / 2,
         paddingBottom: isWeb ? config.padding / 2 : Math.max(config.padding / 2, 6),
         // When a maxWidth is provided, use it and center the bar on large screens.
@@ -119,7 +128,7 @@ export default function TabLayout() {
         borderTopWidth: isDesktop ? 1 : isWeb ? 1 : 0,
         borderWidth: isDesktop ? 0 : 1,
         borderRadius: isDesktop ? 0 : 22,
-        marginHorizontal: isDesktop ? 0 : 10,
+        marginHorizontal: isDesktop || width < 360 ? 0 : 10,
         marginBottom: isDesktop ? 0 : 8,
         shadowOpacity: isWeb ? 0.12 : 0.08,
         elevation: isWeb ? 8 : 10,
@@ -153,45 +162,49 @@ export default function TabLayout() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
-      {/* Enhanced Stats Overlay - Responsive positioning */}
-      <View style={[
-        styles.playTimeOverlay,
-        {
-          top: isWeb ? 16 : 12,
-          right: isWeb ? 16 : 12,
-          paddingHorizontal: isDesktop ? 16 : isTablet ? 12 : 8,
-          paddingVertical: isDesktop ? 8 : isTablet ? 6 : 4,
-          borderRadius: isDesktop ? 16 : 12,
-        }
-      ]}>
-        <Text style={[
-          styles.playTimeText,
+    <SafeAreaView style={{ flex: 1, backgroundColor: Colors.background }} edges={['top', 'bottom']}>
+      <View style={styles.statusRow} pointerEvents="none">
+        <View style={[
+          styles.playTimeOverlay,
           {
-            fontSize: isDesktop ? 16 : isTablet ? 14 : 12,
+            paddingHorizontal: isDesktop ? 16 : isTablet ? 12 : 8,
+            paddingVertical: isDesktop ? 8 : isTablet ? 6 : 4,
+            borderRadius: isDesktop ? 16 : 12,
           }
         ]}>
-          🌿 {getFormattedTime()} · {formatMoney(balance)}
-        </Text>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={[
+              styles.playTimeText,
+              {
+                fontSize: isDesktop ? 16 : isTablet ? 14 : 12,
+              }
+            ]}
+          >
+            🌿 {getFormattedTime()} · {formatMoney(balance)}
+          </Text>
+        </View>
       </View>
-
       <Tabs screenOptions={tabScreenOptions}>
         <Tabs.Screen
           name="index"
           options={{
             title: getTabTitle('Dashboard', 'Home'),
+            tabBarAccessibilityLabel: getTabTitle('Dashboard', 'Home'),
             tabBarIcon: ({ color, focused }) => (
               <View style={[
                 styles.tabIconContainer,
                 focused && styles.tabIconContainerActive,
                 {
                   padding: isDesktop ? 8 : isTablet ? 6 : 4,
-                  borderRadius: isDesktop ? 12 : 8,
-                  minWidth: isDesktop ? 40 : 32,
-                  minHeight: isDesktop ? 40 : 32,
+                  borderRadius: isDesktop ? 16 : 14,
+                  minWidth: 40,
+                  minHeight: 40,
                 }
               ]}>
-                <Home color={color} size={config.iconSize} />
+                <House color={color} size={config.iconSize} strokeWidth={2.2} />
               </View>
             ),
           }}
@@ -200,18 +213,19 @@ export default function TabLayout() {
           name="market"
           options={{
             title: getTabTitle('Market', 'Market'),
+            tabBarAccessibilityLabel: getTabTitle('Market', 'Market'),
             tabBarIcon: ({ color, focused }) => (
               <View style={[
                 styles.tabIconContainer,
                 focused && styles.tabIconContainerActive,
                 {
                   padding: isDesktop ? 8 : isTablet ? 6 : 4,
-                  borderRadius: isDesktop ? 12 : 8,
-                  minWidth: isDesktop ? 40 : 32,
-                  minHeight: isDesktop ? 40 : 32,
+                  borderRadius: isDesktop ? 16 : 14,
+                  minWidth: 40,
+                  minHeight: 40,
                 }
               ]}>
-                <TrendingUp color={color} size={config.iconSize} />
+                <Sprout color={color} size={config.iconSize} strokeWidth={2.2} />
               </View>
             ),
           }}
@@ -220,18 +234,19 @@ export default function TabLayout() {
           name="portfolio"
           options={{
             title: getTabTitle('Portfolio', 'Assets'),
+            tabBarAccessibilityLabel: getTabTitle('Portfolio', 'Assets'),
             tabBarIcon: ({ color, focused }) => (
               <View style={[
                 styles.tabIconContainer,
                 focused && styles.tabIconContainerActive,
                 {
                   padding: isDesktop ? 8 : isTablet ? 6 : 4,
-                  borderRadius: isDesktop ? 12 : 8,
-                  minWidth: isDesktop ? 40 : 32,
-                  minHeight: isDesktop ? 40 : 32,
+                  borderRadius: isDesktop ? 16 : 14,
+                  minWidth: 40,
+                  minHeight: 40,
                 }
               ]}>
-                <Users color={color} size={config.iconSize} />
+                <WalletCards color={color} size={config.iconSize} strokeWidth={2.2} />
               </View>
             ),
           }}
@@ -240,18 +255,19 @@ export default function TabLayout() {
           name="LearnAndEarn"
           options={{
             title: getTabTitle('Learn & Earn', 'Learn'),
+            tabBarAccessibilityLabel: getTabTitle('Learn & Earn', 'Learn'),
             tabBarIcon: ({ color, focused }) => (
               <View style={[
                 styles.tabIconContainer,
                 focused && styles.tabIconContainerActive,
                 {
                   padding: isDesktop ? 8 : isTablet ? 6 : 4,
-                  borderRadius: isDesktop ? 12 : 8,
-                  minWidth: isDesktop ? 40 : 32,
-                  minHeight: isDesktop ? 40 : 32,
+                  borderRadius: isDesktop ? 16 : 14,
+                  minWidth: 40,
+                  minHeight: 40,
                 }
               ]}>
-                <Trophy color={color} size={config.iconSize} />
+                <BookOpenText color={color} size={config.iconSize} strokeWidth={2.2} />
               </View>
             ),
           }}
@@ -260,18 +276,19 @@ export default function TabLayout() {
           name="events"
           options={{
             title: getTabTitle('Events', 'Events'),
+            tabBarAccessibilityLabel: getTabTitle('Events', 'Events'),
             tabBarIcon: ({ color, focused }) => (
               <View style={[
                 styles.tabIconContainer,
                 focused && styles.tabIconContainerActive,
                 {
                   padding: isDesktop ? 8 : isTablet ? 6 : 4,
-                  borderRadius: isDesktop ? 12 : 8,
-                  minWidth: isDesktop ? 40 : 32,
-                  minHeight: isDesktop ? 40 : 32,
+                  borderRadius: isDesktop ? 16 : 14,
+                  minWidth: 40,
+                  minHeight: 40,
                 }
               ]}>
-                <Calendar color={color} size={config.iconSize} />
+                <CalendarHeart color={color} size={config.iconSize} strokeWidth={2.2} />
               </View>
             ),
           }}
@@ -280,18 +297,19 @@ export default function TabLayout() {
           name="profile"
           options={{
             title: getTabTitle('Profile', 'Profile'),
+            tabBarAccessibilityLabel: getTabTitle('Profile', 'Profile'),
             tabBarIcon: ({ color, focused }) => (
               <View style={[
                 styles.tabIconContainer,
                 focused && styles.tabIconContainerActive,
                 {
                   padding: isDesktop ? 8 : isTablet ? 6 : 4,
-                  borderRadius: isDesktop ? 12 : 8,
-                  minWidth: isDesktop ? 40 : 32,
-                  minHeight: isDesktop ? 40 : 32,
+                  borderRadius: isDesktop ? 16 : 14,
+                  minWidth: 40,
+                  minHeight: 40,
                 }
               ]}>
-                <User color={color} size={config.iconSize} />
+                <UserRound color={color} size={config.iconSize} strokeWidth={2.2} />
               </View>
             ),
           }}
@@ -300,18 +318,19 @@ export default function TabLayout() {
           name="settings"
           options={{
             title: getTabTitle('Settings', 'More'),
+            tabBarAccessibilityLabel: getTabTitle('Settings', 'More'),
             tabBarIcon: ({ color, focused }) => (
               <View style={[
                 styles.tabIconContainer,
                 focused && styles.tabIconContainerActive,
                 {
                   padding: isDesktop ? 8 : isTablet ? 6 : 4,
-                  borderRadius: isDesktop ? 12 : 8,
-                  minWidth: isDesktop ? 40 : 32,
-                  minHeight: isDesktop ? 40 : 32,
+                  borderRadius: isDesktop ? 16 : 14,
+                  minWidth: 40,
+                  minHeight: 40,
                 }
               ]}>
-                <Settings color={color} size={config.iconSize} />
+                <Settings2 color={color} size={config.iconSize} strokeWidth={2.2} />
               </View>
             ),
           }}
@@ -384,17 +403,18 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   tabIconContainerActive: {
     backgroundColor: Colors.accent[100],
-    borderRadius: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.accent[200],
   },
   playTimeOverlay: {
-    position: 'absolute',
     backgroundColor: Colors.accent[300],
     borderWidth: 1,
     borderColor: Colors.accent[400],
-    zIndex: 999,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    maxWidth: '100%',
     shadowColor: '#51412F',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
@@ -404,9 +424,19 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
       boxShadow: '0 4px 12px rgba(57, 40, 26, 0.16)',
     }),
   },
+  statusRow: {
+    width: '100%',
+    maxWidth: 1280,
+    minHeight: 44,
+    alignSelf: 'center',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
   playTimeText: {
     fontFamily: 'Nunito-Bold',
     color: Colors.text,
     textAlign: 'center',
+    flexShrink: 1,
   },
 });

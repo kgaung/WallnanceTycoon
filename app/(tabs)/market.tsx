@@ -1,15 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, ScrollView, Pressable, Modal, TextInput, TouchableOpacity, Animated, useWindowDimensions } from 'react-native';
 import Text from '@/src/components/LocalizedText';
-import { TrendingUp, ArrowUpRight, ArrowDownRight, Newspaper } from 'lucide-react-native';
+import { TrendingUp, ArrowUpRight, Newspaper, X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
 import GameButton from '@/src/components/buttons/GameButton';
-import { useMarketNews } from '@/src/hooks/market/useMarketNews';
+import { useMarketNews, type NewsItem } from '@/src/hooks/market/useMarketNews';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useMarketPrices } from '@/src/hooks/market/useMarketPrices';
 import { useCompanyShares } from '@/src/hooks/useCompanyShares';
+import MarketPriceChart from '@/src/components/charts/MarketPriceChart';
+import {
+  getMarketPriceHistoryKey,
+  useMarketPriceHistory,
+} from '@/src/hooks/market/priceHistory';
 
 interface Coin {
   id: string;
@@ -17,18 +23,13 @@ interface Coin {
   emoji: string;
   price: number;
   change: number;
+  changePeriod: '24h' | 'move';
   ticker: string;
-  current_price?: number;
   high_24h?: number;
   low_24h?: number;
   total_volume?: number;
-  price_change_percentage_24h?: number;
-  category?: string;
+  historyType?: 'coin' | 'stock';
 }
-
-const calculateTotalPurchaseValue = (price: number, quantity: number): number => {
-  return price * quantity;
-};
 
 const formatMoney = (num: number): string => {
   if (num >= 1e12) return `$${(num / 1e12).toFixed(1)}T`;
@@ -44,14 +45,11 @@ const CoinFlipAnimation = ({ visible }: { visible: boolean }) => {
   useEffect(() => {
     if (visible) {
       flipAnim.setValue(0);
-      Animated.loop(
-        Animated.timing(flipAnim, {
-          toValue: 1,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-        { iterations: 1 }
-      ).start();
+      Animated.timing(flipAnim, {
+        toValue: 1,
+        duration: 1000,
+        useNativeDriver: true,
+      }).start();
     }
   }, [visible]);
 
@@ -99,11 +97,50 @@ export default function MarketScreen() {
 
   const marketPrices = useMarketPrices();
   const companyShares = useCompanyShares();
+  const selectedCoinName = selectedCoin?.name ?? null;
+  const selectedHistoryType = selectedCoin?.historyType ?? null;
+  const selectedHistoryKey = selectedCoin && selectedHistoryType
+    ? getMarketPriceHistoryKey(selectedHistoryType, selectedCoin.id)
+    : null;
+  const selectedPriceHistory = useMarketPriceHistory(selectedHistoryKey);
 
   const { width } = useWindowDimensions();
   const isWide = width >= 600;
+  const isCompactModal = width < 600;
   const isSmallScreen = width < 400;
+  const insets = useSafeAreaInsets();
   const pulseAnim = useRef(new Animated.Value(0)).current;
+  const parsedQuantity = Number(quantity);
+  const estimatedTotal = selectedCoin && Number.isFinite(parsedQuantity) && parsedQuantity > 0
+    ? formatMoney(selectedCoin.price * parsedQuantity)
+    : '—';
+
+  useEffect(() => {
+    if (!selectedCoinName || !selectedHistoryType) return;
+    const latestItems = selectedHistoryType === 'stock' ? companyShares : marketPrices;
+    const latest = latestItems.find((item) => item.name === selectedCoinName);
+    if (!latest || latest.price === selectedCoin?.price) return;
+    const volume = selectedHistoryType === 'coin'
+      ? marketPrices.find((item) => item.name === selectedCoinName)?.total_volume
+      : undefined;
+
+    setSelectedCoin((current) => {
+      if (!current || current.name !== selectedCoinName || current.price === latest.price) return current;
+      return {
+        ...current,
+        price: latest.price,
+        change: selectedHistoryType === 'coin' && latest.priceChangePercentage24h != null
+          ? latest.priceChangePercentage24h
+          : latest.change,
+        changePeriod: selectedHistoryType === 'coin' && latest.priceChangePercentage24h != null
+          ? '24h'
+          : 'move',
+        high_24h: latest.high24h,
+        low_24h: latest.low24h,
+        total_volume: volume,
+      };
+    });
+  }, [companyShares, marketPrices, selectedCoin?.price, selectedCoinName, selectedHistoryType]);
 
   useEffect(() => {
     const pulseLoop = Animated.loop(
@@ -117,7 +154,7 @@ export default function MarketScreen() {
   }, [pulseAnim]);
 
   const handleCoinPress = (coin: Coin) => {
-    setSelectedCoin(coin);
+    setSelectedCoin({ ...coin, historyType: activeTab === 'stocks' ? 'stock' : 'coin' });
     setQuantity('1');
     setError(null);
   };
@@ -126,17 +163,17 @@ export default function MarketScreen() {
     if (!selectedCoin) return;
 
     const inputQuantity = quantity;
-    const amount = parseFloat(inputQuantity);
+    const amount = Number(inputQuantity);
     if (inputQuantity.includes('.') && inputQuantity.split('.')[1].length > 8) {
-      alert("Too many decimal places (max 8)");
+      setError('Quantity can have up to 8 decimal places.');
       return;
     }
-    if (isNaN(amount) || amount <= 0) {
+    if (!Number.isFinite(amount) || amount <= 0) {
       setError('Please enter a valid quantity');
       return;
     }
 
-    const totalCost = calculateTotalPurchaseValue(selectedCoin.price, amount);
+    const totalCost = selectedCoin.price * amount;
 
     try {
       if (type === 'buy') {
@@ -156,8 +193,8 @@ export default function MarketScreen() {
         setSelectedCoin(null);
       }, 1000);
       setError(null);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (tradeError) {
+      setError(tradeError instanceof Error ? tradeError.message : 'Could not complete the trade. Please try again.');
     }
   };
 
@@ -183,9 +220,10 @@ export default function MarketScreen() {
     }
   };
 
-  const CoinCard = ({ coin, index }: { coin: Coin, index: number }) => {
+  const renderCoinCard = (coin: Coin) => {
     return (
       <Pressable
+        key={coin.id}
         onPress={() => handleCoinPress(coin)}
         style={[
           styles.coinCardBase,
@@ -228,7 +266,7 @@ export default function MarketScreen() {
               </Text>
             </View>
 
-            {/* 24h Change Column - Centered */}
+            {/* Price change column */}
             <View style={styles.changeColumn}>
               <View style={[
                 styles.changeContainer,
@@ -241,13 +279,16 @@ export default function MarketScreen() {
                 ]}>
                   {coin.change >= 0 ? '+' : ''}{coin.change.toFixed(2)}%
                 </Text>
+                <Text style={styles.changePeriodText}>{coin.changePeriod}</Text>
               </View>
             </View>
 
             {/* Volume Column - Centered */}
             <View style={styles.volumeColumn}>
               <Text style={[styles.volumeText, isSmallScreen && styles.volumeTextSmall]}>
-                {formatMoney(coin.price * 10000)}
+                {coin.changePeriod === '24h' && coin.total_volume && coin.total_volume > 0
+                  ? formatMoney(coin.total_volume)
+                  : '—'}
               </Text>
             </View>
           </>
@@ -278,7 +319,9 @@ export default function MarketScreen() {
                   ${coin.price.toFixed(2)}
                 </Text>
                 <Text style={[styles.volumeText, isSmallScreen && styles.volumeTextSmall]}>
-                  {formatMoney(coin.price * 10000)}
+                  {coin.changePeriod === '24h' && coin.total_volume && coin.total_volume > 0
+                    ? formatMoney(coin.total_volume)
+                    : '—'}
                 </Text>
               </View>
               <View style={styles.mobileRow}>
@@ -293,6 +336,7 @@ export default function MarketScreen() {
                   ]}>
                     {coin.change >= 0 ? '+' : ''}{coin.change.toFixed(2)}%
                   </Text>
+                  <Text style={styles.changePeriodText}>{coin.changePeriod}</Text>
                 </View>
               </View>
             </View>
@@ -302,18 +346,7 @@ export default function MarketScreen() {
     );
   };
 
-  interface NewsItem {
-    id: string;
-    emoji: string;
-    coin: string;
-    headline: string;
-    impact: number;
-    type: 'positive' | 'negative' | 'neutral';
-    timestamp: Date | string;
-    applied?: boolean;
-  }
-
-  const NewsCard = ({ item }: { item: NewsItem }) => {
+  const renderNewsCard = (item: NewsItem) => {
     const getImpactStyle = () => {
       switch (item.type) {
         case 'positive':
@@ -326,7 +359,7 @@ export default function MarketScreen() {
     };
 
     return (
-      <View style={[styles.newsCard, isSmallScreen && styles.newsCardSmall]}>
+      <View key={item.id} style={[styles.newsCard, isSmallScreen && styles.newsCardSmall]}>
         <View style={styles.newsHeader}>
           <View style={styles.newsHeaderLeft}>
             <Text style={[styles.newsEmoji, isSmallScreen && styles.newsEmojiSmall]}>
@@ -365,7 +398,7 @@ export default function MarketScreen() {
             </Text>
           </TouchableOpacity>
           <Text style={[styles.subtitle, isSmallScreen && styles.subtitleSmall]}>
-            Manage Your Crypto Assets & Stay Updated
+            Explore coins and stocks, follow market moves.
           </Text>
           <Text style={[styles.balance, isSmallScreen && styles.balanceSmall]}>
             💰 Balance: {formatMoney(balance)}
@@ -402,7 +435,9 @@ export default function MarketScreen() {
             <Text style={styles.marketHeroCount}>{marketPrices.length} coins</Text>
             <Text style={styles.marketHeroSeparator}>·</Text>
             <Text style={styles.marketHeroCount}>{companyShares.length} stocks</Text>
-            <Text style={styles.marketHeroHint}>A fresh market, every day</Text>
+            <Text style={styles.marketHeroHint}>
+              {isSmallScreen ? 'Live + simulated' : 'Live references · simulated moves'}
+            </Text>
           </View>
         </View>
 
@@ -487,10 +522,10 @@ export default function MarketScreen() {
                   <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Price</Text>
                 </View>
                 <View style={styles.changeColumn}>
-                  <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>24h Change</Text>
+                  <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Change</Text>
                 </View>
                 <View style={styles.volumeColumn}>
-                  <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Volume</Text>
+                  <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>24h Volume</Text>
                 </View>
               </View>
             )}
@@ -499,7 +534,7 @@ export default function MarketScreen() {
             {!isWide && (
               <View style={styles.mobileTableHeader}>
                 <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Tokens</Text>
-                <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Market Cap</Text>
+                <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>24h Volume</Text>
               </View>
             )}
             
@@ -510,32 +545,25 @@ export default function MarketScreen() {
                 );
                 return filteredTokens
                   .sort((a, b) => b.price - a.price)
-                  .map((coin, idx) => (
-                    <CoinCard
-                      key={coin.id}
-                      coin={{
+                  .map((coin) => renderCoinCard({
                         id: String(coin.id ?? ''),
                         name: coin.name,
                         emoji: coin.emoji ?? '🪙',
                         price: coin.price,
-                        change: coin.change,
+                        change: coin.priceChangePercentage24h ?? coin.change,
+                        changePeriod: coin.priceChangePercentage24h != null ? '24h' : 'move',
                         ticker: coin.ticker ?? coin.id ?? '',
-                        current_price: coin.current_price ?? coin.price,
                         high_24h: coin.high24h,
                         low_24h: coin.low24h,
                         total_volume: coin.total_volume,
-                        price_change_percentage_24h: coin.priceChangePercentage24h ?? coin.change,
-                      }}
-                      index={idx}
-                    />
-                  ));
+                      }));
               })()}
             </View>
           </View>
         ) : activeTab === 'news' ? (
           <View style={styles.newsList}>
             {news.length > 0 ? (
-              news.map(item => <NewsCard key={item.id} item={item} />)
+              news.map(renderNewsCard)
             ) : (
               <View style={[styles.emptyNews, isSmallScreen && styles.emptyNewsSmall]}>
                 <Text style={[styles.emptyNewsText, isSmallScreen && styles.emptyNewsTextSmall]}>
@@ -566,7 +594,7 @@ export default function MarketScreen() {
                   <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Price</Text>
                 </View>
                 <View style={styles.changeColumn}>
-                  <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>24h Change</Text>
+                  <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Change</Text>
                 </View>
                 <View style={styles.volumeColumn}>
                   <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Volume</Text>
@@ -577,31 +605,23 @@ export default function MarketScreen() {
             {!isWide && (
               <View style={styles.mobileTableHeader}>
                 <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Stocks</Text>
-                <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Market Cap</Text>
+                <Text style={[styles.headerText, isSmallScreen && styles.headerTextSmall]}>Volume</Text>
               </View>
             )}
             
             <View style={styles.coinList}>
               {companyShares && companyShares.length > 0 ? (
-                companyShares.map((share, idx) => (
-                  <CoinCard
-                    key={share.id}
-                    coin={{
+                companyShares.map((share) => renderCoinCard({
                       id: String(share.id ?? ''),
                       name: share.name,
                       ticker: share.ticker ?? '',
                       emoji: share.emoji ?? '🏢',
                       price: share.price,
                       change: share.change,
-                      current_price: share.current_price ?? share.price,
+                      changePeriod: 'move',
                       high_24h: share.high24h,
                       low_24h: share.low24h,
-                      total_volume: share.total_volume,
-                      price_change_percentage_24h: share.priceChangePercentage24h ?? share.change,
-                    }}
-                    index={idx}
-                  />
-                ))
+                    }))
               ) : companyShares ? (
                 <Text style={[styles.noDataText, isSmallScreen && styles.noDataTextSmall]}>
                   No stock data available.
@@ -624,20 +644,34 @@ export default function MarketScreen() {
         onRequestClose={() => setSelectedCoin(null)}
       >
         {selectedCoin && (
-          <View style={styles.modalContainer}>
-            <View style={[styles.modalContent, isSmallScreen && styles.modalContentSmall]}>
+          <View style={[styles.modalContainer, isCompactModal && styles.modalContainerCompact]}>
+            <View style={[styles.modalSheet, isCompactModal && styles.modalSheetCompact]}>
+              <ScrollView
+                style={styles.modalScrollView}
+                contentContainerStyle={[styles.modalContent, isSmallScreen && styles.modalContentSmall]}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
               <View style={styles.modalHeader}>
                 <View style={styles.modalTokenInfo}>
                   <Text style={[styles.modalEmoji, isSmallScreen && styles.modalEmojiSmall]}>
                     {selectedCoin.emoji || '🪙'}
                   </Text>
-                  <Text style={[styles.modalTokenName, isSmallScreen && styles.modalTokenNameSmall]}>
+                  <Text numberOfLines={1} style={[styles.modalTokenName, isSmallScreen && styles.modalTokenNameSmall]}>
                     {selectedCoin.name}
                   </Text>
                   <Text style={[styles.modalTokenSymbol, isSmallScreen && styles.modalTokenSymbolSmall]}>
                     ({selectedCoin.ticker ? selectedCoin.ticker.toUpperCase() : ''})
                   </Text>
                 </View>
+                <Pressable
+                  style={styles.modalCloseButton}
+                  onPress={() => setSelectedCoin(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close trade details"
+                >
+                  <X size={20} color={Colors.primary[700]} />
+                </Pressable>
               </View>
               
               <View style={[styles.modalStatsCard, isSmallScreen && styles.modalStatsCardSmall]}>
@@ -648,31 +682,40 @@ export default function MarketScreen() {
                 <View style={[styles.modalStatsGrid, isSmallScreen && styles.modalStatsGridSmall]}>
                   <View style={styles.modalStatItem}>
                     <Text style={[styles.modalStatLabel, isSmallScreen && styles.modalStatLabelSmall]}>
-                      24h High
+                      {selectedCoin.historyType === 'stock' ? 'Session High' : '24h High'}
                     </Text>
                     <Text style={[styles.modalStatValue, styles.modalStatValuePositive, isSmallScreen && styles.modalStatValueSmall]}>
-                      {selectedCoin.high_24h !== undefined ? `$${selectedCoin.high_24h}` : 'N/A'}
+                      {typeof selectedCoin.high_24h === 'number' && Number.isFinite(selectedCoin.high_24h)
+                        ? `$${selectedCoin.high_24h.toFixed(2)}`
+                        : '—'}
                     </Text>
                   </View>
                   <View style={styles.modalStatItem}>
                     <Text style={[styles.modalStatLabel, isSmallScreen && styles.modalStatLabelSmall]}>
-                      24h Low
+                      {selectedCoin.historyType === 'stock' ? 'Session Low' : '24h Low'}
                     </Text>
                     <Text style={[styles.modalStatValue, styles.modalStatValueNegative, isSmallScreen && styles.modalStatValueSmall]}>
-                      {selectedCoin.low_24h !== undefined ? `$${selectedCoin.low_24h}` : 'N/A'}
+                      {typeof selectedCoin.low_24h === 'number' && Number.isFinite(selectedCoin.low_24h)
+                        ? `$${selectedCoin.low_24h.toFixed(2)}`
+                        : '—'}
                     </Text>
                   </View>
                   <View style={styles.modalStatItem}>
                     <Text style={[styles.modalStatLabel, isSmallScreen && styles.modalStatLabelSmall]}>
-                      24h Volume
+                      {selectedCoin.changePeriod === '24h' ? '24h Volume' : 'Volume'}
                     </Text>
                     <Text style={[styles.modalStatValue, isSmallScreen && styles.modalStatValueSmall]}>
-                      {selectedCoin.total_volume !== undefined ? selectedCoin.total_volume.toLocaleString() : 'N/A'}
+                      {selectedCoin.changePeriod === '24h' &&
+                      typeof selectedCoin.total_volume === 'number' &&
+                      Number.isFinite(selectedCoin.total_volume) &&
+                      selectedCoin.total_volume > 0
+                        ? formatMoney(selectedCoin.total_volume)
+                        : '—'}
                     </Text>
                   </View>
                   <View style={styles.modalStatItem}>
                     <Text style={[styles.modalStatLabel, isSmallScreen && styles.modalStatLabelSmall]}>
-                      24h Change
+                      {selectedCoin.changePeriod === '24h' ? '24h Change' : 'Latest Move'}
                     </Text>
                     <Text style={[
                       styles.modalStatValue,
@@ -684,90 +727,90 @@ export default function MarketScreen() {
                   </View>
                 </View>
                 
-                <View style={[styles.modalChartPlaceholder, isSmallScreen && styles.modalChartPlaceholderSmall]}>
-                  <Text style={[styles.modalChartText, isSmallScreen && styles.modalChartTextSmall]}>
-                    [Chart coming soon]
-                  </Text>
-                </View>
+                <MarketPriceChart
+                  history={selectedPriceHistory}
+                  currentPrice={selectedCoin.price}
+                />
               </View>
               
-              <View style={[styles.inputContainer, isSmallScreen && styles.inputContainerSmall]}>
+              <View style={[
+                styles.inputContainer,
+                isCompactModal && styles.inputContainerCompact,
+                isSmallScreen && styles.inputContainerSmall,
+              ]}>
                 <Text style={[styles.inputLabel, isSmallScreen && styles.inputLabelSmall]}>Quantity</Text>
                 <TextInput
-                  style={[styles.input, isSmallScreen && styles.inputSmall]}
+                  style={[
+                    styles.input,
+                    isCompactModal && styles.inputCompact,
+                    isSmallScreen && styles.inputSmall,
+                  ]}
                   value={quantity}
-                  onChangeText={setQuantity}
+                  onChangeText={(value) => {
+                    setQuantity(value);
+                    setError(null);
+                  }}
                   keyboardType="numeric"
                   placeholder="Enter amount"
                 />
-                {selectedCoin && quantity.trim() !== '' && !isNaN(parseFloat(quantity)) && (
-                  <Text style={[styles.totalCostText, isSmallScreen && styles.totalCostTextSmall]}>
-                    Total Cost: {formatMoney(selectedCoin.price * parseFloat(quantity))}
-                  </Text>
+              </View>
+              </ScrollView>
+              <View
+                style={[
+                  styles.modalActionBar,
+                  isSmallScreen && styles.modalActionBarSmall,
+                  isCompactModal && { paddingBottom: Math.max(insets.bottom, Layout.spacing.md) },
+                ]}
+              >
+                {error && (
+                  <Text style={[styles.errorText, isSmallScreen && styles.errorTextSmall]}>{error}</Text>
                 )}
-              </View>
-              
-              {error && (
-                <Text style={[styles.errorText, isSmallScreen && styles.errorTextSmall]}>{error}</Text>
-              )}
-              
-              <View style={[styles.modalButtonRow, isSmallScreen && styles.modalButtonRowSmall]}>
-                <TouchableOpacity
-                  style={[styles.modalBuyButton, isSmallScreen && styles.modalBuyButtonSmall]}
-                  onPress={() => handleTrade('buy')}
-                >
-                  <Text style={[styles.modalButtonText, isSmallScreen && styles.modalButtonTextSmall]}>
-                    💸 Buy
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.modalSellButton,
-                    getPortfolioQuantity(selectedCoin.name) === 0 && styles.modalButtonDisabled,
-                    isSmallScreen && styles.modalSellButtonSmall
-                  ]}
-                  onPress={() => handleTrade('sell')}
-                  disabled={getPortfolioQuantity(selectedCoin.name) === 0}
-                >
-                  <Text style={[styles.modalButtonText, isSmallScreen && styles.modalButtonTextSmall]}>
-                    📉 Sell
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              
-              <View style={[styles.modalSummary, isSmallScreen && styles.modalSummarySmall]}>
-                <View style={styles.modalSummaryItem}>
-                  <Text style={[styles.modalSummaryLabel, isSmallScreen && styles.modalSummaryLabelSmall]}>
-                    Portfolio Holdings
-                  </Text>
-                  <Text style={[styles.modalSummaryValue, isSmallScreen && styles.modalSummaryValueSmall]}>
-                    {getPortfolioQuantity(selectedCoin.name)}
-                  </Text>
+                <View style={styles.modalFooterSummary}>
+                  <View style={styles.modalFooterSummaryItem}>
+                    <Text style={[styles.modalSummaryLabel, isSmallScreen && styles.modalSummaryLabelSmall]}>
+                      Total Cost
+                    </Text>
+                    <Text style={[styles.modalSummaryValue, isSmallScreen && styles.modalSummaryValueSmall]}>
+                      {estimatedTotal}
+                    </Text>
+                  </View>
+                  <View style={styles.modalFooterSummaryItem}>
+                    <Text style={[styles.modalSummaryLabel, isSmallScreen && styles.modalSummaryLabelSmall]}>
+                      Balance
+                    </Text>
+                    <Text style={[styles.modalSummaryValue, isSmallScreen && styles.modalSummaryValueSmall]}>
+                      {formatMoney(balance)}
+                    </Text>
+                  </View>
+                  <View style={styles.modalFooterSummaryItem}>
+                    <Text style={[styles.modalSummaryLabel, isSmallScreen && styles.modalSummaryLabelSmall]}>
+                      Owned
+                    </Text>
+                    <Text style={[styles.modalSummaryValue, isSmallScreen && styles.modalSummaryValueSmall]}>
+                      {getPortfolioQuantity(selectedCoin.name)}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.modalSummaryItem}>
-                  <Text style={[styles.modalSummaryLabel, isSmallScreen && styles.modalSummaryLabelSmall]}>
-                    Your Balance
-                  </Text>
-                  <Text style={[styles.modalSummaryValue, isSmallScreen && styles.modalSummaryValueSmall]}>
-                    {formatMoney(balance)}
-                  </Text>
-                </View>
-                <View style={styles.modalSummaryItem}>
-                  <Text style={[styles.modalSummaryLabel, isSmallScreen && styles.modalSummaryLabelSmall]}>
-                    Last Update
-                  </Text>
-                  <Text style={[styles.modalSummaryValue, isSmallScreen && styles.modalSummaryValueSmall]}>
-                    {new Date().toLocaleTimeString()}
-                  </Text>
+                <View style={[styles.modalButtonRow, isSmallScreen && styles.modalButtonRowSmall]}>
+                  <GameButton
+                    title="💸 Buy"
+                    variant="success"
+                    containerStyle={styles.modalTradeActionContainer}
+                    style={[styles.modalTradeAction, isSmallScreen && styles.modalTradeActionSmall]}
+                    textStyle={[styles.modalButtonText, isSmallScreen && styles.modalButtonTextSmall]}
+                    onPress={() => handleTrade('buy')}
+                  />
+                  <GameButton
+                    title="📉 Sell"
+                    variant="danger"
+                    containerStyle={styles.modalTradeActionContainer}
+                    style={[styles.modalTradeAction, isSmallScreen && styles.modalTradeActionSmall]}
+                    textStyle={[styles.modalButtonText, isSmallScreen && styles.modalButtonTextSmall]}
+                    onPress={() => handleTrade('sell')}
+                    disabled={getPortfolioQuantity(selectedCoin.name) === 0}
+                  />
                 </View>
               </View>
-              
-              <GameButton
-                title="Cancel"
-                onPress={() => setSelectedCoin(null)}
-                style={[styles.cancelButton, isSmallScreen && styles.cancelButtonSmall]}
-                textStyle={[styles.cancelButtonText, isSmallScreen && styles.cancelButtonTextSmall]}
-              />
             </View>
           </View>
         )}
@@ -786,31 +829,19 @@ export default function MarketScreen() {
               🚀 Wallnance Coin (WLC)
             </Text>
             <Text style={[styles.wlcModalSubtitle, isSmallScreen && styles.wlcModalSubtitleSmall]}>
-              Version 1.0 • June 2025
+              In-game currency
             </Text>
             <Text style={[styles.wlcModalDescription, isSmallScreen && styles.wlcModalDescriptionSmall]}>
-              🪙 <Text style={{ fontWeight: 'bold' }}>WLC (Wallnance Coin)</Text> is the official digital currency of Wallnance Tycoon — designed to power in-game transactions and reward strategic players.
+              🪙 WLC is an in-game currency earned through learning rewards and point exchanges. It has no real-world value and cannot be traded outside the game.
             </Text>
             <Text style={[styles.wlcModalDescription, isSmallScreen && styles.wlcModalDescriptionSmall]}>
-              🔒 <Text style={{ fontWeight: 'bold' }}>Fixed Supply:</Text> 5,000,000 WLC — non-mintable and deflationary, with burn mechanisms applied on premium purchases and upgrades.
-            </Text>
-            <Text style={[styles.wlcModalDescription, isSmallScreen && styles.wlcModalDescriptionSmall]}>
-              🎁 <Text style={{ fontWeight: 'bold' }}>Distribution:</Text> 70% Player Rewards • 20% Game Treasury • 10% Developer Reserve.
-            </Text>
-            <Text style={[styles.wlcModalDescription, isSmallScreen && styles.wlcModalDescriptionSmall]}>
-              🧠 <Text style={{ fontWeight: 'bold' }}>Utility:</Text> WLC can be used to access premium features, unlock game expansions, and participate in exclusive events and community governance.
-            </Text>
-            <Text style={[styles.wlcModalDescription, isSmallScreen && styles.wlcModalDescriptionSmall]}>
-              🚀 <Text style={{ fontWeight: 'bold' }}>Early Access Bonus:</Text> Players who join early receive 1,000 WLC to kickstart their journey.
-            </Text>
-            <Text style={[styles.wlcModalDescription, isSmallScreen && styles.wlcModalDescriptionSmall]}>
-              🏗️ <Text style={{ fontWeight: 'bold' }}>Built by KANEDEV</Text> — Empowering gamers with true economic simulation.
+              🎁 Earn WLC by completing lessons and claiming rewards.
             </Text>
             <GameButton
               title="Close"
               onPress={() => setShowWLCModal(false)}
-              style={[styles.cancelButton, isSmallScreen && styles.cancelButtonSmall]}
-              textStyle={[styles.cancelButtonText, isSmallScreen && styles.cancelButtonTextSmall]}
+              variant="outline"
+              style={styles.wlcCloseButton}
             />
           </View>
         </View>
@@ -1215,6 +1246,12 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   changeTextSmall: {
     fontSize: 10,
   },
+  changePeriodText: {
+    fontFamily: 'Nunito-Regular',
+    fontSize: 9,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+  },
   volumeText: {
     fontFamily: 'Nunito-SemiBold',
     fontSize: 13,
@@ -1381,26 +1418,59 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     padding: Layout.spacing.lg,
   },
-  modalContent: {
-    backgroundColor: Colors.card,
-    borderRadius: Layout.borderRadius.lg,
+  modalContainerCompact: {
+    justifyContent: 'flex-end',
+    alignItems: 'stretch',
+    padding: 0,
+  },
+  modalSheet: {
     width: '90%',
     maxWidth: 450,
-    padding: Layout.spacing.xl,
+    maxHeight: '90%',
+    backgroundColor: Colors.card,
+    borderRadius: Layout.borderRadius.lg,
+    overflow: 'hidden',
     ...Layout.shadows.large,
   },
+  modalSheetCompact: {
+    width: '100%',
+    maxWidth: '100%',
+    maxHeight: '92%',
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  modalScrollView: {
+    flexShrink: 1,
+  },
+  modalContent: {
+    padding: Layout.spacing.xl,
+  },
   modalContentSmall: {
-    width: '95%',
-    padding: Layout.spacing.lg,
+    padding: Layout.spacing.md,
   },
   modalHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: Layout.spacing.lg,
+    justifyContent: 'space-between',
+    gap: Layout.spacing.sm,
+    marginBottom: Layout.spacing.md,
   },
   modalTokenInfo: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minWidth: 0,
+  },
+  modalCloseButton: {
+    width: 40,
+    height: 40,
+    borderRadius: Layout.borderRadius.pill,
+    backgroundColor: Colors.primary[50],
+    borderWidth: 1,
+    borderColor: Colors.primary[100],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalEmoji: {
     fontSize: 32,
@@ -1435,8 +1505,8 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     alignItems: 'center',
   },
   modalStatsCardSmall: {
-    padding: 12,
-    marginBottom: 14,
+    padding: 9,
+    marginBottom: 8,
   },
   modalPrice: {
     fontFamily: 'Nunito-Bold',
@@ -1456,12 +1526,13 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     marginBottom: 8,
   },
   modalStatsGridSmall: {
-    gap: 8,
+    gap: 4,
+    marginBottom: 2,
   },
   modalStatItem: {
     alignItems: 'center',
     minWidth: '45%',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   modalStatLabel: {
     fontFamily: 'Nunito-Regular',
@@ -1486,32 +1557,18 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   modalStatValueNegative: {
     color: Colors.error[600],
   },
-  modalChartPlaceholder: {
-    width: '100%',
-    height: 60,
-    marginTop: 8,
-    backgroundColor: Colors.neutral[100],
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalChartPlaceholderSmall: {
-    height: 50,
-  },
-  modalChartText: {
-    color: Colors.neutral[400],
-    fontSize: 13,
-    fontFamily: 'Nunito-Regular',
-  },
-  modalChartTextSmall: {
-    fontSize: 11,
-  },
   inputContainer: {
     gap: Layout.spacing.sm,
     marginBottom: Layout.spacing.md,
   },
   inputContainerSmall: {
     gap: Layout.spacing.xs,
+    marginBottom: Layout.spacing.xs,
+  },
+  inputContainerCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Layout.spacing.md,
     marginBottom: Layout.spacing.sm,
   },
   inputLabel: {
@@ -1534,18 +1591,13 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     ...Layout.shadows.small,
   },
   inputSmall: {
-    padding: Layout.spacing.sm,
+    paddingVertical: Layout.spacing.xs,
+    paddingHorizontal: Layout.spacing.sm,
     fontSize: 16,
   },
-  totalCostText: {
-    fontFamily: 'Nunito-SemiBold',
-    fontSize: 16,
-    color: Colors.neutral[700],
-    textAlign: 'center',
-    marginVertical: Layout.spacing.sm,
-  },
-  totalCostTextSmall: {
-    fontSize: 14,
+  inputCompact: {
+    flex: 1,
+    minWidth: 0,
   },
   errorText: {
     fontFamily: 'Nunito-Regular',
@@ -1564,70 +1616,52 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     gap: 8,
   },
   modalButtonRowSmall: {
-    gap: 6,
+    gap: Layout.spacing.sm,
+    marginTop: Layout.spacing.xs,
   },
-  modalBuyButton: {
+  modalActionBar: {
+    paddingHorizontal: Layout.spacing.xl,
+    paddingTop: Layout.spacing.md,
+    paddingBottom: Layout.spacing.lg,
+    backgroundColor: Colors.card,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  modalActionBarSmall: {
+    paddingHorizontal: Layout.spacing.md,
+    paddingTop: Layout.spacing.sm,
+    paddingBottom: Layout.spacing.md,
+  },
+  modalFooterSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Layout.spacing.xs,
+  },
+  modalFooterSummaryItem: {
     flex: 1,
-    backgroundColor: Colors.success[500],
-    paddingVertical: 14,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    minWidth: 0,
+    alignItems: 'center',
   },
-  modalBuyButtonSmall: {
-    paddingVertical: 12,
-  },
-  modalSellButton: {
+  modalTradeActionContainer: {
     flex: 1,
-    backgroundColor: Colors.error[500],
-    paddingVertical: 14,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
   },
-  modalSellButtonSmall: {
-    paddingVertical: 12,
+  modalTradeAction: {
+    width: '100%',
+    minHeight: 44,
+    paddingVertical: Layout.spacing.sm,
+    paddingHorizontal: Layout.spacing.xs,
   },
-  modalButtonDisabled: {
-    opacity: 0.6,
+  modalTradeActionSmall: {
+    minHeight: 44,
   },
   modalButtonText: {
-    color: '#fff',
     fontFamily: 'Nunito-Bold',
-    fontSize: 16,
+    fontSize: 15,
     textAlign: 'center',
   },
   modalButtonTextSmall: {
     fontSize: 14,
-  },
-  modalSummary: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 18,
-    marginBottom: 2,
-    backgroundColor: Colors.neutral[50],
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: Colors.neutral[200],
-    gap: 6,
-  },
-  modalSummarySmall: {
-    flexDirection: 'column',
-    gap: 8,
-    paddingVertical: 8,
-  },
-  modalSummaryItem: {
-    flex: 1,
-    alignItems: 'center',
   },
   modalSummaryLabel: {
     fontFamily: 'Nunito-Regular',
@@ -1647,22 +1681,8 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   modalSummaryValueSmall: {
     fontSize: 13,
   },
-  cancelButton: {
-    backgroundColor: Colors.neutral[300],
-    borderRadius: Layout.borderRadius.md,
-    paddingVertical: Layout.spacing.sm,
-    marginTop: Layout.spacing.md,
-  },
-  cancelButtonSmall: {
-    paddingVertical: Layout.spacing.xs,
-  },
-  cancelButtonText: {
-    color: Colors.neutral[700],
-    fontSize: 16,
-    textAlign: 'center',
-  },
-  cancelButtonTextSmall: {
-    fontSize: 14,
+  wlcCloseButton: {
+    marginTop: Layout.spacing.sm,
   },
   // WLC Modal styles
   wlcModalContent: {

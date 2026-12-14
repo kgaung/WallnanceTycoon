@@ -35,6 +35,7 @@ export default function LearnAndEarnScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
+  const isNarrowScreen = width < 360;
 
   const {
     quests,
@@ -64,7 +65,6 @@ export default function LearnAndEarnScreen() {
   const { activeEvents, getBonusRewardMultiplier } = useGameEvents();
 
   const [selectedTab, setSelectedTab] = useState<'quests' | 'challenges' | 'progress'>('quests');
-  const [selectedQuest, setSelectedQuest] = useState<LearningQuest | null>(null);
   const [selectedLesson, setSelectedLesson] = useState<LearningLesson | null>(null);
   const [showLessonModal, setShowLessonModal] = useState(false);
   const [showRewardsModal, setShowRewardsModal] = useState(false);
@@ -97,7 +97,6 @@ export default function LearnAndEarnScreen() {
     // ✅ FIX 3: Write to both state (for render) and ref (for async callbacks)
     selectedQuestRef.current = quest;
     selectedLessonRef.current = lesson;
-    setSelectedQuest(quest);
     setSelectedLesson(lesson);
     setShowLessonModal(true);
   };
@@ -434,8 +433,7 @@ const activeRewardMultiplier = Math.min(
   const hasUnclaimedRewards =
     rewards.unclaimedRewards.points > 0 ||
     rewards.unclaimedRewards.coins > 0 ||
-    rewards.unclaimedRewards.wlc > 0 ||
-    rewards.unclaimedRewards.tradingPower > 0;
+    rewards.unclaimedRewards.wlc > 0;
 
   // ─── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -487,13 +485,19 @@ const activeRewardMultiplier = Math.min(
 
         {/* Header */}
         <View style={[styles.header, isSmallScreen && styles.headerSmall]}>
-          <View style={styles.headerTop}>
-            <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>Learn & Earn</Text>
+          <View style={[styles.headerTop, isNarrowScreen && styles.headerTopNarrow]}>
+            <Text
+              numberOfLines={isNarrowScreen ? 1 : undefined}
+              style={[styles.title, isSmallScreen && styles.titleSmall, isNarrowScreen && styles.titleNarrow]}
+            >
+              Learn & Earn
+            </Text>
             <TouchableOpacity
               style={[
                 styles.rewardsButton,
                 hasUnclaimedRewards && styles.rewardsButtonActive,
                 isSmallScreen && styles.rewardsButtonSmall,
+                isNarrowScreen && styles.rewardsButtonNarrow,
               ]}
               onPress={() => setShowRewardsModal(true)}
             >
@@ -513,7 +517,7 @@ const activeRewardMultiplier = Math.min(
           </View>
 
           <Text style={[styles.subtitle, isSmallScreen && styles.subtitleSmall]}>
-            Master trading skills and earn real rewards that unlock premium features
+            Learn trading basics, complete challenges, and earn in-game rewards.
           </Text>
 
           {/* Stats bar */}
@@ -566,8 +570,12 @@ const activeRewardMultiplier = Math.min(
 
           {/* WLC Exchange Banner — uses liveTotalPoints for accurate threshold check */}
           {liveTotalPoints >= POINTS_TO_WLC_RATE && (
-            <View style={[styles.wlcExchangeBanner, isSmallScreen && styles.wlcExchangeBannerSmall]}>
-              <View style={styles.wlcExchangeLeft}>
+            <View style={[
+              styles.wlcExchangeBanner,
+              isSmallScreen && styles.wlcExchangeBannerSmall,
+              isNarrowScreen && styles.wlcExchangeBannerNarrow,
+            ]}>
+              <View style={[styles.wlcExchangeLeft, isNarrowScreen && styles.wlcExchangeLeftNarrow]}>
                 <Text style={[styles.wlcExchangeTitle, isSmallScreen && styles.wlcExchangeTitleSmall]}>
                   🪙 {liveTotalPoints} pts available
                 </Text>
@@ -580,6 +588,7 @@ const activeRewardMultiplier = Math.min(
                   styles.wlcExchangeButton,
                   isRedeeming && styles.wlcExchangeButtonDisabled,
                   isSmallScreen && styles.wlcExchangeButtonSmall,
+                  isNarrowScreen && styles.wlcExchangeButtonNarrow,
                 ]}
                 onPress={handleRedeemWLC}
                 disabled={isRedeeming}
@@ -871,13 +880,16 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   headerSmall: { marginBottom: Layout.spacing.lg, marginTop: Layout.spacing.sm, padding: Layout.spacing.md },
   headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Layout.spacing.xs },
+  headerTopNarrow: { flexDirection: 'column', alignItems: 'stretch', gap: Layout.spacing.xs },
   title: { fontFamily: 'Nunito-Bold', fontSize: 32, color: Colors.text },
   titleSmall: { fontSize: 24 },
+  titleNarrow: { fontSize: 22 },
   subtitle: { fontFamily: 'Nunito-Regular', fontSize: 18, color: Colors.neutral[600], marginBottom: Layout.spacing.lg },
   subtitleSmall: { fontSize: 14, marginBottom: Layout.spacing.md },
 
   rewardsButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: Colors.primary[50], paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, position: 'relative' },
   rewardsButtonSmall: { paddingHorizontal: 8, paddingVertical: 4, gap: 2 },
+  rewardsButtonNarrow: { alignSelf: 'flex-end' },
   rewardsButtonActive: { backgroundColor: Colors.warning[100] },
   rewardsButtonText: { fontFamily: 'Nunito-Bold', fontSize: 14, color: Colors.primary[600] },
   rewardsButtonTextSmall: { fontSize: 12 },
@@ -932,13 +944,16 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     borderWidth: 1, borderColor: Colors.primary[200],
   },
   wlcExchangeBannerSmall: { padding: Layout.spacing.sm },
+  wlcExchangeBannerNarrow: { flexDirection: 'column', alignItems: 'stretch', gap: Layout.spacing.sm },
   wlcExchangeLeft: { flex: 1 },
+  wlcExchangeLeftNarrow: { width: '100%', flex: 0 },
   wlcExchangeTitle: { fontFamily: 'Nunito-Bold', fontSize: 14, color: Colors.primary[700] },
   wlcExchangeTitleSmall: { fontSize: 12 },
   wlcExchangeSub: { fontFamily: 'Nunito-Regular', fontSize: 11, color: Colors.primary[500], marginTop: 2 },
   wlcExchangeSubSmall: { fontSize: 10 },
   wlcExchangeButton: { backgroundColor: Colors.primary[600], paddingHorizontal: 14, paddingVertical: 8, borderRadius: Layout.borderRadius.md },
   wlcExchangeButtonSmall: { paddingHorizontal: 10, paddingVertical: 6 },
+  wlcExchangeButtonNarrow: { alignSelf: 'flex-end' },
   wlcExchangeButtonDisabled: { backgroundColor: Colors.neutral[400] },
   wlcExchangeButtonText: { fontFamily: 'Nunito-Bold', fontSize: 13, color: '#fff' },
   wlcExchangeButtonTextSmall: { fontSize: 11 },

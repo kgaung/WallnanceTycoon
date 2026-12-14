@@ -30,8 +30,6 @@ export interface RewardTransaction {
 
 export interface PlayerRewards {
   totalPoints: number;
-  totalWLC: number;
-  lifetimeEarnings: number;
   currentStreak: number;
   maxStreak: number;
   lastClaimDate: string | null;
@@ -40,14 +38,6 @@ export interface PlayerRewards {
     points: number;
     coins: number;
     wlc: number;
-    tradingPower: number; // Special currency for premium features
-  };
-  premiumFeatures: {
-    advancedCharts: boolean;
-    prioritySupport: boolean;
-    exclusiveContent: boolean;
-    tradingSignals: boolean;
-    portfolioAnalytics: boolean;
   };
   learningMilestones: {
     lessonsCompleted: number;
@@ -57,21 +47,9 @@ export interface PlayerRewards {
   };
 }
 
-const WLC_TO_TRADING_POWER_RATE = 10; // 1 WLC = 10 Trading Power
-
-const getPremiumFeaturesForWlc = (wlc: number): PlayerRewards['premiumFeatures'] => ({
-  advancedCharts: wlc >= 5,
-  prioritySupport: wlc >= 100,
-  exclusiveContent: wlc >= 10,
-  tradingSignals: wlc >= 50,
-  portfolioAnalytics: wlc >= 25,
-});
-
 export function useRewardsSystem() {
   const [rewards, setRewards] = useState<PlayerRewards>({
     totalPoints: 0,
-    totalWLC: 0,
-    lifetimeEarnings: 0,
     currentStreak: 0,
     maxStreak: 0,
     lastClaimDate: null,
@@ -80,14 +58,6 @@ export function useRewardsSystem() {
       points: 0,
       coins: 0,
       wlc: 0,
-      tradingPower: 0,
-    },
-    premiumFeatures: {
-      advancedCharts: false,
-      prioritySupport: false,
-      exclusiveContent: false,
-      tradingSignals: false,
-      portfolioAnalytics: false,
     },
     learningMilestones: {
       lessonsCompleted: 0,
@@ -99,6 +69,7 @@ export function useRewardsSystem() {
   const rewardsRef = useRef(rewards);
   const isLoadedRef = useRef(false);
   const loadPromiseRef = useRef<Promise<PlayerRewards> | null>(null);
+  const claimInFlightRef = useRef<Promise<PlayerRewards['unclaimedRewards']> | null>(null);
 
   useEffect(() => {
     loadRewards().catch((error) => {
@@ -118,26 +89,28 @@ export function useRewardsSystem() {
       }
 
       const data = JSON.parse(stored);
+      const savedRewards = { ...data };
+      delete savedRewards.premiumFeatures;
+      delete savedRewards.totalWLC;
+      delete savedRewards.lifetimeEarnings;
+      const savedUnclaimedRewards = { ...data.unclaimedRewards };
+      delete savedUnclaimedRewards.tradingPower;
       const loadedRewards: PlayerRewards = {
         ...rewardsRef.current,
-        ...data,
-        transactions: Array.isArray(data.transactions)
-          ? data.transactions.map((transaction: RewardTransaction) => ({
+        ...savedRewards,
+        transactions: Array.isArray(savedRewards.transactions)
+          ? savedRewards.transactions.map((transaction: RewardTransaction) => ({
               ...transaction,
               timestamp: new Date(transaction.timestamp),
             }))
           : [],
-        premiumFeatures: {
-          ...rewardsRef.current.premiumFeatures,
-          ...data.premiumFeatures,
-        },
         learningMilestones: {
           ...rewardsRef.current.learningMilestones,
-          ...data.learningMilestones,
+          ...savedRewards.learningMilestones,
         },
         unclaimedRewards: {
           ...rewardsRef.current.unclaimedRewards,
-          ...data.unclaimedRewards,
+          ...savedUnclaimedRewards,
         },
       };
 
@@ -180,7 +153,6 @@ export function useRewardsSystem() {
     const finalPoints = Math.floor(points * bonusMultiplier);
     const bonusCoins = Math.floor(finalPoints * POINT_TO_COIN_RATE);
     const bonusWLC = Math.floor(finalPoints / POINT_TO_WLC_RATE);
-    const tradingPower = Math.floor(bonusWLC * WLC_TO_TRADING_POWER_RATE);
     
     const transaction: RewardTransaction = {
       id: Date.now().toString(),
@@ -207,13 +179,11 @@ export function useRewardsSystem() {
     const newRewards = {
       ...currentRewards,
       totalPoints: currentRewards.totalPoints + finalPoints,
-      lifetimeEarnings: currentRewards.lifetimeEarnings + finalPoints,
       learningMilestones: updatedMilestones,
       unclaimedRewards: {
         points: currentRewards.unclaimedRewards.points + (claimPoints ? finalPoints : 0),
         coins: currentRewards.unclaimedRewards.coins + bonusCoins,
         wlc: currentRewards.unclaimedRewards.wlc + bonusWLC,
-        tradingPower: currentRewards.unclaimedRewards.tradingPower + tradingPower,
       },
       transactions: [transaction, ...currentRewards.transactions].slice(0, 100),
     };
@@ -223,76 +193,66 @@ export function useRewardsSystem() {
   };
 
   const claimRewards = async (
-    creditCurrencies?: (claim: PlayerRewards['unclaimedRewards']) => Promise<void>,
-    currentWlcBalance?: number
+    creditCurrencies?: (
+      claim: PlayerRewards['unclaimedRewards'],
+      idempotencyKey: string
+    ) => Promise<void>
   ) => {
-    const currentRewards = isLoadedRef.current ? rewardsRef.current : await loadRewards();
-    if (
-      currentRewards.unclaimedRewards.points === 0 &&
-      currentRewards.unclaimedRewards.coins === 0 &&
-      currentRewards.unclaimedRewards.wlc === 0 &&
-      currentRewards.unclaimedRewards.tradingPower === 0
-    ) {
-      return {
-        points: 0,
-        coins: 0,
-        wlc: 0,
-        tradingPower: 0,
-        newFeatures: [],
-        claimedCoins: 0, // Add this for the component to use
+    if (claimInFlightRef.current) return claimInFlightRef.current;
+
+    const pendingClaim = (async () => {
+      const currentRewards = isLoadedRef.current ? rewardsRef.current : await loadRewards();
+      if (
+        currentRewards.unclaimedRewards.points === 0 &&
+        currentRewards.unclaimedRewards.coins === 0 &&
+        currentRewards.unclaimedRewards.wlc === 0
+      ) {
+        return { points: 0, coins: 0, wlc: 0 };
+      }
+
+      const claimedRewards = { ...currentRewards.unclaimedRewards };
+      const newRewards = {
+        ...currentRewards,
+        unclaimedRewards: {
+          points: 0,
+          coins: 0,
+          wlc: 0,
+        },
       };
-    }
+      const idempotencyKey = [
+        'reward-claim',
+        currentRewards.transactions[0]?.id ?? 'legacy',
+        claimedRewards.points,
+        claimedRewards.coins,
+        claimedRewards.wlc,
+      ].join(':');
 
-    const claimedRewards = { ...currentRewards.unclaimedRewards };
-    const walletWlc = currentWlcBalance ?? currentRewards.totalWLC;
-    const oldPremiumFeatures = getPremiumFeaturesForWlc(walletWlc);
-    const newTotalWLC = walletWlc + claimedRewards.wlc;
-    const updatedPremiumFeatures = getPremiumFeaturesForWlc(newTotalWLC);
-    
-    const newRewards = {
-      ...currentRewards,
-      totalWLC: newTotalWLC,
-      premiumFeatures: updatedPremiumFeatures,
-      unclaimedRewards: {
-        points: 0,
-        coins: 0,
-        wlc: 0,
-        tradingPower: 0,
-      },
-    };
-
-    if (claimedRewards.points > 0) {
-      await addLearningPoints(claimedRewards.points);
-    }
-
-    try {
-      await creditCurrencies?.(claimedRewards);
-      await saveRewards(newRewards);
-    } catch (error) {
       if (claimedRewards.points > 0) {
-        try {
-          await addLearningPoints(-claimedRewards.points);
-        } catch (rollbackError) {
-          console.error('Failed to restore points after reward claim error:', rollbackError);
-        }
+        await addLearningPoints(claimedRewards.points);
       }
-      throw error;
-    }
-    return {
-      ...claimedRewards,
-      newFeatures: getNewlyUnlockedFeatures(oldPremiumFeatures, updatedPremiumFeatures),
-      claimedCoins: claimedRewards.coins, // Return the coins amount for the component to handle
-    };
-  };
 
-  const getNewlyUnlockedFeatures = (oldFeatures: any, newFeatures: any) => {
-    const newlyUnlocked = [];
-    for (const [key, value] of Object.entries(newFeatures)) {
-      if (value && !oldFeatures[key]) {
-        newlyUnlocked.push(key);
+      try {
+        await creditCurrencies?.(claimedRewards, idempotencyKey);
+        await saveRewards(newRewards);
+      } catch (error) {
+        if (claimedRewards.points > 0) {
+          try {
+            await addLearningPoints(-claimedRewards.points);
+          } catch (rollbackError) {
+            console.error('Failed to restore points after reward claim error:', rollbackError);
+          }
+        }
+        throw error;
       }
+      return claimedRewards;
+    })();
+
+    claimInFlightRef.current = pendingClaim;
+    try {
+      return await pendingClaim;
+    } finally {
+      if (claimInFlightRef.current === pendingClaim) claimInFlightRef.current = null;
     }
-    return newlyUnlocked;
   };
 
   const checkDailyBonus = async () => {
@@ -318,7 +278,6 @@ export function useRewardsSystem() {
       const points = 75 + Math.min(newStreak * 25, 500);
       const coins = points * POINT_TO_COIN_RATE;
       const wlc = Math.floor(points / POINT_TO_WLC_RATE);
-      const tradingPower = wlc * WLC_TO_TRADING_POWER_RATE;
       const transaction: RewardTransaction = {
         id: `${Date.now()}-daily-${today}`,
         type: 'daily_bonus',
@@ -333,7 +292,6 @@ export function useRewardsSystem() {
       const newRewards: PlayerRewards = {
         ...currentRewards,
         totalPoints: currentRewards.totalPoints + points,
-        lifetimeEarnings: currentRewards.lifetimeEarnings + points,
         currentStreak: newStreak,
         maxStreak: Math.max(currentRewards.maxStreak, newStreak),
         lastClaimDate: today,
@@ -345,7 +303,6 @@ export function useRewardsSystem() {
           points: currentRewards.unclaimedRewards.points + points,
           coins: currentRewards.unclaimedRewards.coins + coins,
           wlc: currentRewards.unclaimedRewards.wlc + wlc,
-          tradingPower: currentRewards.unclaimedRewards.tradingPower + tradingPower,
         },
         transactions: [transaction, ...currentRewards.transactions].slice(0, 100),
       };
@@ -394,84 +351,6 @@ export function useRewardsSystem() {
     return rewards.transactions.slice(0, limit);
   };
 
-  const getTotalEarningsByType = (type: RewardTransaction['type']) => {
-    return rewards.transactions
-      .filter(t => t.type === type)
-      .reduce((sum, t) => sum + t.amount, 0);
-  };
-
-  const canAccessPremiumFeature = (
-    feature: keyof PlayerRewards['premiumFeatures'],
-    wlcBalance = rewards.totalWLC
-  ) => {
-    return getPremiumFeaturesForWlc(wlcBalance)[feature];
-  };
-
-  const getFeatureUnlockRequirement = (feature: keyof PlayerRewards['premiumFeatures']) => {
-    const requirements = {
-      advancedCharts: 5,
-      exclusiveContent: 10,
-      portfolioAnalytics: 25,
-      tradingSignals: 50,
-      prioritySupport: 100,
-    };
-    return requirements[feature];
-  };
-
-  const getTradingPowerValue = (wlcBalance = rewards.totalWLC) => {
-    // Trading power can be used for:
-    // - Reduced trading fees
-    // - Access to premium market data
-    // - Early access to new features
-    // - Exclusive trading competitions
-    return rewards.unclaimedRewards.tradingPower + (wlcBalance * WLC_TO_TRADING_POWER_RATE);
-  };
-
-  const spendTradingPower = async (amount: number, description: string) => {
-    const currentTradingPower = getTradingPowerValue();
-    if (currentTradingPower < amount) {
-      throw new Error('Insufficient Trading Power');
-    }
-
-    // Deduct from unclaimed first, then from WLC if needed
-    let remaining = amount;
-    let newUnclaimedTP = rewards.unclaimedRewards.tradingPower;
-    let newTotalWLC = rewards.totalWLC;
-
-    if (newUnclaimedTP >= remaining) {
-      newUnclaimedTP -= remaining;
-      remaining = 0;
-    } else {
-      remaining -= newUnclaimedTP;
-      newUnclaimedTP = 0;
-      const wlcToSpend = Math.ceil(remaining / WLC_TO_TRADING_POWER_RATE);
-      newTotalWLC -= wlcToSpend;
-    }
-
-    const transaction: RewardTransaction = {
-      id: Date.now().toString(),
-      type: 'trading_bonus',
-      amount: -amount,
-      currency: 'trading_power',
-      description: `Spent: ${description}`,
-      timestamp: new Date(),
-      source: 'Trading Power System',
-    };
-
-    const newRewards = {
-      ...rewards,
-      totalWLC: newTotalWLC,
-      unclaimedRewards: {
-        ...rewards.unclaimedRewards,
-        tradingPower: newUnclaimedTP,
-      },
-      transactions: [transaction, ...rewards.transactions].slice(0, 100),
-    };
-
-    await saveRewards(newRewards);
-    return true;
-  };
-
   return {
     rewards,
     addReward,
@@ -481,13 +360,7 @@ export function useRewardsSystem() {
     getRewardMultiplier,
     getPlayerLevel,
     getRecentTransactions,
-    getTotalEarningsByType,
-    canAccessPremiumFeature,
-    getFeatureUnlockRequirement,
-    getTradingPowerValue,
-    spendTradingPower,
     POINT_TO_COIN_RATE,
     POINT_TO_WLC_RATE,
-    WLC_TO_TRADING_POWER_RATE,
   };
 }

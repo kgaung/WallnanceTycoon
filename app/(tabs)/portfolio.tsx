@@ -11,6 +11,8 @@ import { useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useCompanyShares } from '@/src/hooks/useCompanyShares';
 import PortfolioInsights from '@/src/components/charts/PortfolioInsights';
+import MarketPriceChart from '@/src/components/charts/MarketPriceChart';
+import { getMarketPriceHistoryKey, useMarketPriceHistory } from '@/src/hooks/market/priceHistory';
 
 export default function PortfolioScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
@@ -23,17 +25,22 @@ export default function PortfolioScreen() {
 
   const shares = useCompanyShares();
   const enrichedPortfolio = Object.entries(portfolio).map(([name, entry]) => {
-    const marketItem = [...prices, ...shares].find(p => p.name === name);
+    const stock = shares.find(item => item.name === name);
+    const marketItem = stock ?? prices.find(item => item.name === name);
     const currentPrice = marketItem?.price ?? entry.avgPrice;
     const totalCost = entry.avgPrice * entry.quantity;
     const totalValue = currentPrice * entry.quantity;
     const gainLoss = totalValue - totalCost;
     const roi = totalCost === 0 ? 0 : (gainLoss / totalCost) * 100;
+    const historyKey = marketItem?.id != null
+      ? getMarketPriceHistoryKey(stock ? 'stock' : 'coin', String(marketItem.id))
+      : null;
 
     return {
       id: name,
       name,
       emoji: marketItem?.emoji || '❓',
+      historyKey,
       quantity: entry.quantity,
       avgPrice: entry.avgPrice,
       currentPrice,
@@ -51,6 +58,13 @@ export default function PortfolioScreen() {
   const [sellError, setSellError] = useState<string | null>(null);
   const [isSelling, setIsSelling] = useState(false);
   const assetToSell = enrichedPortfolio.find(asset => asset.name === sellingAssetName);
+  const selectedAssetDetails = enrichedPortfolio.find(asset => asset.name === selectedAsset);
+  const selectedAssetHistory = useMarketPriceHistory(selectedAssetDetails?.historyKey ?? null);
+  const selectedAssetTransactions = selectedAssetDetails
+    ? playerStats.transactions
+      .filter(transaction => transaction.coinName === selectedAssetDetails.name)
+      .slice(0, 4)
+    : [];
 
   const badgeAnim = useState(new Animated.Value(0))[0];
   useEffect(() => {
@@ -177,55 +191,6 @@ export default function PortfolioScreen() {
             totalCost={totalPortfolioCost}
             totalChange={totalPortfolioChange}
           />
-        )}
-
-        {/* Individual asset analysis is based on actual holdings and completed trades. */}
-        {selectedAsset && enrichedPortfolio.find(asset => asset.name === selectedAsset) && (
-          (() => {
-            const asset = enrichedPortfolio.find(item => item.name === selectedAsset)!;
-            const assetTransactions = playerStats.transactions
-              .filter(transaction => transaction.coinName === asset.name)
-              .slice(0, 4);
-            return (
-              <View style={styles.analysisCard}>
-                <Text style={styles.analysisTitle}>{asset.emoji} {asset.name} performance</Text>
-                <View style={styles.analysisMetrics}>
-                  <View style={styles.analysisMetric}>
-                    <Text style={styles.analysisLabel}>Current value</Text>
-                    <Text style={styles.analysisValue}>${asset.totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
-                  </View>
-                  <View style={styles.analysisMetric}>
-                    <Text style={styles.analysisLabel}>Average buy</Text>
-                    <Text style={styles.analysisValue}>${asset.avgPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
-                  </View>
-                  <View style={styles.analysisMetric}>
-                    <Text style={styles.analysisLabel}>Unrealized return</Text>
-                    <Text style={[
-                      styles.analysisValue,
-                      { color: asset.gainLoss >= 0 ? Colors.success[600] : Colors.error[600] },
-                    ]}>
-                      {asset.gainLoss >= 0 ? '+' : ''}${asset.gainLoss.toLocaleString(undefined, { maximumFractionDigits: 2 })} ({asset.roi.toFixed(2)}%)
-                    </Text>
-                  </View>
-                </View>
-                {assetTransactions.length > 0 && (
-                  <View style={styles.assetHistory}>
-                    <Text style={styles.analysisLabel}>Recent trades</Text>
-                    {assetTransactions.map(transaction => (
-                      <View key={transaction.id} style={styles.assetHistoryRow}>
-                        <Text style={styles.assetHistoryText}>
-                          {transaction.type === 'buy' ? 'Bought' : 'Sold'} {transaction.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}
-                        </Text>
-                        <Text style={styles.assetHistoryText}>
-                          ${transaction.totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })} · {new Date(transaction.timestamp).toLocaleDateString()}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-            );
-          })()
         )}
 
         <View style={styles.portfolioSection}>
@@ -395,55 +360,61 @@ export default function PortfolioScreen() {
                 isTablet && styles.buttonContainerTablet
               ]}>
                 <GameButton
-                  title="📈 Buy More"
+                  title={isSmallScreen ? '📈 Buy' : '📈 Buy more'}
+                  variant="success"
                   onPress={() => {
                     (navigation as any).navigate('market', {
                       action: 'buy',
                       coin: coin.name,
                     });
                   }}
-                  style={[
-                    styles.buyButton, 
-                    isSmallScreen && styles.actionButtonSmall,
-                    isTablet && styles.actionButtonTablet
-                  ]}
-                  textStyle={[
-                    styles.buttonText, 
-                    isSmallScreen && styles.buttonTextSmall,
-                    isTablet && styles.buttonTextTablet
-                  ]}
+                  containerStyle={styles.assetActionPressable}
+                  style={[styles.assetActionButton, isSmallScreen && styles.assetActionButtonSmall, isTablet && styles.assetActionButtonTablet]}
+                  textStyle={[styles.assetActionText, isSmallScreen && styles.assetActionTextSmall, isTablet && styles.assetActionTextTablet]}
                 />
                 <GameButton
-                  title="📉 Sell Asset"
+                  title={isSmallScreen ? '📉 Sell' : '📉 Sell asset'}
+                  variant="danger"
                   onPress={() => openSellModal(coin.name)}
-                  style={[
-                    styles.sellButton, 
-                    isSmallScreen && styles.actionButtonSmall,
-                    isTablet && styles.actionButtonTablet
-                  ]}
-                  textStyle={[
-                    styles.buttonText, 
-                    isSmallScreen && styles.buttonTextSmall,
-                    isTablet && styles.buttonTextTablet
-                  ]}
+                  containerStyle={styles.assetActionPressable}
+                  style={[styles.assetActionButton, isSmallScreen && styles.assetActionButtonSmall, isTablet && styles.assetActionButtonTablet]}
+                  textStyle={[styles.assetActionText, isSmallScreen && styles.assetActionTextSmall, isTablet && styles.assetActionTextTablet]}
                 />
-                <TouchableOpacity
-                  style={[
-                    styles.analyzeButton, 
-                    isSmallScreen && styles.analyzeButtonSmall,
-                    isTablet && styles.analyzeButtonTablet
-                  ]}
+                <GameButton
+                  title={selectedAsset === coin.name ? '✕ Close' : '📊 Analyze'}
+                  variant="secondary"
                   onPress={() => setSelectedAsset(selectedAsset === coin.name ? null : coin.name)}
-                >
-                  <Text style={[
-                    styles.analyzeButtonText, 
-                    isSmallScreen && styles.analyzeButtonTextSmall,
-                    isTablet && styles.analyzeButtonTextTablet
-                  ]}>
-                    📊 Analyze
-                  </Text>
-                </TouchableOpacity>
+                  containerStyle={styles.assetActionPressable}
+                  style={[styles.assetActionButton, isSmallScreen && styles.assetActionButtonSmall, isTablet && styles.assetActionButtonTablet]}
+                  textStyle={[styles.assetActionText, isSmallScreen && styles.assetActionTextSmall, isTablet && styles.assetActionTextTablet]}
+                />
               </View>
+
+              {selectedAsset === coin.name && selectedAssetDetails && (
+                <View style={styles.analysisCard}>
+                  <Text style={styles.analysisTitle}>{coin.emoji} {coin.name} · Price & trade history</Text>
+                  <MarketPriceChart
+                    key={coin.name}
+                    history={selectedAssetHistory}
+                    currentPrice={coin.currentPrice}
+                  />
+                  <View style={styles.assetHistory}>
+                    <Text style={styles.analysisLabel}>Recent trades</Text>
+                    {selectedAssetTransactions.length > 0
+                      ? selectedAssetTransactions.map(transaction => (
+                        <View key={transaction.id} style={styles.assetHistoryRow}>
+                          <Text style={styles.assetHistoryText}>
+                            {transaction.type === 'buy' ? 'Bought' : 'Sold'} {transaction.quantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                          </Text>
+                          <Text style={styles.assetHistoryText}>
+                            ${transaction.totalValue.toLocaleString(undefined, { maximumFractionDigits: 2 })} · {new Date(transaction.timestamp).toLocaleDateString()}
+                          </Text>
+                        </View>
+                      ))
+                      : <Text style={styles.assetHistoryText}>No completed trades for this asset yet.</Text>}
+                  </View>
+                </View>
+              )}
             </View>
           ))}
           
@@ -949,31 +920,34 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     paddingTop: Layout.spacing.lg,
     marginTop: Layout.spacing.lg,
   },
-  buyButton: {
-    backgroundColor: Colors.success[500],
+  assetActionPressable: {
     flex: 1,
-    borderRadius: 50,
-    paddingVertical: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+    minWidth: 0,
   },
-  sellButton: {
-    backgroundColor: Colors.error[500],
-    flex: 1,
-    borderRadius: 50,
-    paddingVertical: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
+  assetActionButton: {
+    width: '100%',
+    minHeight: 44,
+    paddingVertical: Layout.spacing.xs,
+    paddingHorizontal: Layout.spacing.xs,
+    borderRadius: Layout.borderRadius.md,
+    ...Layout.shadows.small,
+  },
+  assetActionButtonSmall: {
+    minHeight: 40,
+    paddingHorizontal: 2,
+  },
+  assetActionButtonTablet: {
+    minHeight: 52,
+    paddingVertical: Layout.spacing.sm,
+  },
+  assetActionText: {
+    fontSize: 12,
+  },
+  assetActionTextSmall: {
+    fontSize: 11,
+  },
+  assetActionTextTablet: {
+    fontSize: 15,
   },
   sellModalOverlay: {
     flex: 1,
@@ -1074,57 +1048,6 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   sellConfirmText: {
     fontSize: 14,
   },
-  analyzeButton: {
-    backgroundColor: Colors.primary[500],
-    flex: 1,
-    borderRadius: 50,
-    paddingVertical: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  analyzeButtonSmall: {
-    paddingVertical: 8,
-    borderRadius: 25,
-  },
-  analyzeButtonTablet: {
-    paddingVertical: 16,
-    borderRadius: 60,
-  },
-  analyzeButtonText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 14,
-    color: 'white',
-  },
-  analyzeButtonTextSmall: {
-    fontSize: 12,
-  },
-  analyzeButtonTextTablet: {
-    fontSize: 18,
-  },
-  actionButtonSmall: {
-    paddingVertical: 8,
-    borderRadius: 25,
-  },
-  actionButtonTablet: {
-    paddingVertical: 16,
-    borderRadius: 60,
-  },
-  buttonText: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 14,
-    color: 'white',
-  },
-  buttonTextSmall: {
-    fontSize: 12,
-  },
-  buttonTextTablet: {
-    fontSize: 18,
-  },
   emptyPortfolio: {
     alignItems: 'center',
     padding: Layout.spacing.xl,
@@ -1163,38 +1086,24 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     fontSize: 18,
   },
   analysisCard: {
-    backgroundColor: Colors.card,
-    borderRadius: 20,
+    backgroundColor: Colors.background,
+    borderRadius: Layout.borderRadius.lg,
     borderWidth: 1,
     borderColor: Colors.border,
-    padding: Layout.spacing.lg,
-    marginBottom: Layout.spacing.lg,
+    padding: Layout.spacing.md,
+    marginTop: Layout.spacing.md,
   },
   analysisTitle: {
     fontFamily: 'Nunito-Bold',
-    fontSize: 18,
+    fontSize: 15,
     color: Colors.text,
-    marginBottom: Layout.spacing.md,
-  },
-  analysisMetrics: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Layout.spacing.md,
-  },
-  analysisMetric: {
-    flexGrow: 1,
-    minWidth: '40%',
+    marginBottom: Layout.spacing.xs,
   },
   analysisLabel: {
     fontFamily: 'Nunito-Regular',
     fontSize: 11,
     color: Colors.neutral[500],
     marginBottom: 4,
-  },
-  analysisValue: {
-    fontFamily: 'Nunito-Bold',
-    fontSize: 14,
-    color: Colors.text,
   },
   assetHistory: {
     borderTopWidth: 1,
