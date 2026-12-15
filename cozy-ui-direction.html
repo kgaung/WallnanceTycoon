@@ -1,0 +1,73 @@
+<div id="wallnance-ui-direction" class="viz-carousel" aria-label="Wallnance Tycoon cozy UI concepts">
+  <section data-variant="Garden Ledger" aria-label="Garden Ledger Profile screen">
+    <style>
+      #wallnance-ui-direction [data-variant] { min-height: 600px; display: flex; justify-content: center; align-items: center; padding: 28px; }
+      #wallnance-ui-direction .wt-phone { width: min(100%, 390px); min-height: 540px; border-radius: 30px; padding: 22px; color: light-dark(#342f2a,#f0e9dc); background: light-dark(#f4eee2,#262820); font: 14px/1.4 ui-rounded, system-ui, sans-serif; box-shadow: 0 20px 60px #30251c30; }
+      #wallnance-ui-direction .wt-top { display:flex; justify-content:space-between; align-items:center; color:light-dark(#746956,#c7bea8); font-size:12px; font-weight:700; letter-spacing:.08em; }
+      #wallnance-ui-direction .wt-brand { font-size:11px; }
+      #wallnance-ui-direction .wt-wallet { background:light-dark(#e7dece,#37392f); border-radius:99px; padding:8px 12px; color:light-dark(#806344,#e6c88e); letter-spacing:0; }
+      #wallnance-ui-direction .wt-profile { display:flex; gap:14px; align-items:center; margin:22px 0 16px; padding:16px; border-radius:22px; background:light-dark(#fffaf1,#33352d); box-shadow:0 5px 16px #382b1b12; }
+      #wallnance-ui-direction .wt-avatar { display:grid; place-items:center; width:58px; height:58px; border-radius:20px; background:#f1ddb0; font-size:30px; }
+      #wallnance-ui-direction h2 { margin:0; font-size:20px; }
+      #wallnance-ui-direction .wt-muted { margin-top:3px; color:light-dark(#827968,#c1bba9); font-size:12px; }
+      #wallnance-ui-direction .wt-edit { margin-left:auto; border:0; border-radius:12px; padding:9px 12px; color:light-dark(#5e714c,#e6efdc); background:light-dark(#e9efdf,#48533e); font-weight:700; }
+      #wallnance-ui-direction .wt-shop { display:flex; gap:12px; align-items:center; padding:16px; border-radius:20px; color:#fffaf0; background:linear-gradient(120deg,#53694c,#78815c 60%,#aa8a59); box-shadow:0 8px 18px #4c573533; }
+      #wallnance-ui-direction .wt-shop-icon { display:grid; place-items:center; flex:none; width:42px;height:42px;border-radius:14px;background:#ffffff25;font-size:23px; }
+      #wallnance-ui-direction .wt-shop strong { display:block; font-size:15px; }
+      #wallnance-ui-direction .wt-shop small { color:#f0e8d8; }
+      #wallnance-ui-direction .wt-arrow { margin-left:auto; font-size:23px; }
+      #wallnance-ui-direction .wt-section { display:flex;align-items:center;justify-content:space-between;margin:24px 0 10px; }
+      #wallnance-ui-direction .wt-section strong { font-size:16px; }
+      #wallnance-ui-direction .wt-link { color:light-dark(#70815c,#b9c99d);font-size:12px;font-weight:700; }
+      #wallnance-ui-direction .wt-stat { display:grid;grid-template-columns:repeat(3,1fr);gap:9px; }
+      #wallnance-ui-direction .wt-stat div { padding:14px 10px;border-radius:17px;background:light-dark(#fffaf1,#33352d); }
+      #wallnance-ui-direction .wt-stat b { display:block;font-size:16px; }
+      #wallnance-ui-direction .wt-stat small { color:light-dark(#827968,#c1bba9);font-size:11px; }
+      #wallnance-ui-direction .wt-quest { margin-top:10px;padding:15px;border-radius:18px;background:light-dark(#fffaf1,#33352d); }
+      #wallnance-ui-direction .wt-quest-row {display:flex;justify-content:space-between;align-items:center;}
+      #wallnance-ui-direction .wt-progress {height:7px;margin-top:12px;border-radius:9px;background:light-dark(#e9e2d5,#494b41);overflow:hidden;}
+      #wallnance-ui-direction .wt-progress i {display:block;width:68%;height:100%;background:#a4b68a;border-radius:9px;}
+    </style>
+    <div class="wt-phone">
+      <div class="wt-top"><span class="wt-brand">WALLNANCE TYCOON · PROFILE</span><span class="wt-wallet">🪙 24 WLC</span></div>
+      <div class="wt-profile"><div class="wt-avatar">🧑🏽‍🌾</div><div><h2>Maple Market</h2><div class="wt-muted">Level 4 · Cozy investor</div></div><button class="wt-edit" type="button">Edit</button></div>
+      <div class="wt-shop"><div class="wt-shop-icon">🛍️</div><div><strong>Mochi’s Cozy Shop</strong><small>Avatars · frames · themes</small></div><span class="wt-arrow">›</span></div>
+      <div class="wt-section"><strong>Your little empire</strong><span class="wt-link">View details</span></div>
+      <div class="wt-stat"><div><b>$1.2M</b><small>Town value</small></div><div><b>12</b><small>Assets</small></div><div><b>7 days</b><small>Streak</small></div></div>
+      <div class="wt-section"><strong>Growing steadily</strong><span class="wt-link">See progress</span></div>
+      <div class="wt-quest"><div class="wt-quest-row"><strong>Market gardener</strong><span class="wt-muted">68%</span></div><div class="wt-muted">Complete lessons to earn WLC</div><div class="wt-progress"><i></i></div></div>
+    </div>
+  </section>
+  <section data-variant="Mochi’s Market" aria-label="Mochi’s Market Profile screen" hidden>
+    <style>
+      #wallnance-ui-direction [data-variant="Mochi’s Market"] { min-height:600px;display:flex;justify-content:center;align-items:center;padding:28px; }
+      #wallnance-ui-direction .wt-phone2 { width:min(100%,390px);min-height:540px;padding:22px;border-radius:30px;color:light-dark(#382e28,#f1e9dc);background:light-dark(#eee4d3,#282a24);font:14px/1.4 ui-rounded,system-ui,sans-serif;box-shadow:0 20px 60px #30251c30; }
+      #wallnance-ui-direction .wt-head2 { display:flex;align-items:center;gap:12px; }
+      #wallnance-ui-direction .wt-avatar2 { width:66px;height:66px;display:grid;place-items:center;border:4px solid #b7c89e;border-radius:50%;background:light-dark(#fff9ee,#3b3d32);font-size:34px; }
+      #wallnance-ui-direction .wt-head2 h2 { margin:0;font-size:21px; }
+      #wallnance-ui-direction .wt-caption2 { color:light-dark(#877763,#c6bba7);font-size:12px; }
+      #wallnance-ui-direction .wt-edit2 { margin-left:auto;padding:9px 11px;border:1px solid light-dark(#d7c9b1,#545647);border-radius:12px;background:light-dark(#f9f3e8,#36382f);color:inherit;font-weight:700; }
+      #wallnance-ui-direction .wt-shop2 { position:relative;margin-top:20px;padding:19px;border-radius:24px;background:light-dark(#fff9ed,#383a31);box-shadow:0 7px 18px #42331c16;overflow:hidden; }
+      #wallnance-ui-direction .wt-shop2:after { content:'✦';position:absolute;right:18px;top:12px;color:#c59a58;font-size:22px; }
+      #wallnance-ui-direction .wt-shop-label { font-size:10px;font-weight:800;letter-spacing:.12em;color:#a17746; }
+      #wallnance-ui-direction .wt-shop2 h2 { margin:5px 0 3px;font-size:20px; }
+      #wallnance-ui-direction .wt-shop2 p { margin:0 0 14px;color:light-dark(#827968,#c1bba9);font-size:12px; }
+      #wallnance-ui-direction .wt-browse { display:flex;align-items:center;justify-content:space-between;padding:11px 13px;border-radius:13px;background:#627650;color:#fffaf1;font-weight:700; }
+      #wallnance-ui-direction .wt-section2 { margin:23px 0 10px;font-size:16px;font-weight:800; }
+      #wallnance-ui-direction .wt-tiles { display:grid;grid-template-columns:1fr 1fr;gap:10px; }
+      #wallnance-ui-direction .wt-tile { min-height:96px;padding:14px;border-radius:18px;background:light-dark(#fff9ed,#383a31); }
+      #wallnance-ui-direction .wt-tile span { font-size:22px; }
+      #wallnance-ui-direction .wt-tile strong { display:block;margin-top:8px; }
+      #wallnance-ui-direction .wt-tile small { color:light-dark(#827968,#c1bba9); }
+      @media(max-width:420px) { #wallnance-ui-direction [data-variant="Mochi’s Market"] { padding:10px; } }
+    </style>
+    <div class="wt-phone2">
+      <div class="wt-head2"><div class="wt-avatar2">🧑🏽‍🌾</div><div><h2>Maple Market</h2><div class="wt-caption2">Level 4 · Cozy investor</div></div><button class="wt-edit2" type="button">Edit</button></div>
+      <div class="wt-shop2"><div class="wt-shop-label">A LITTLE TREAT FOR YOUR TOWN</div><h2>Mochi’s Cozy Shop</h2><p>Give your profile a look that feels like you.</p><div class="wt-browse"><span>Browse the collection</span><span>›</span></div></div>
+      <div class="wt-section2">Your collection</div>
+      <div class="wt-tiles"><div class="wt-tile"><span>🖼️</span><strong>Profile looks</strong><small>Avatar & frames</small></div><div class="wt-tile"><span>🎨</span><strong>Cozy themes</strong><small>Make it yours</small></div></div>
+      <div class="wt-section2">Your little wins</div>
+      <div class="wt-tiles"><div class="wt-tile"><strong>$1.2M</strong><small>Town value</small></div><div class="wt-tile"><strong>7 days</strong><small>Learning streak</small></div></div>
+    </div>
+  </section>
+</div>
