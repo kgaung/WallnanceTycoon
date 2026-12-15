@@ -2,7 +2,7 @@
   "expo": {
     "name": "Wallnance Tycoon",
     "slug": "wallnance-tycoon-game",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "orientation": "portrait",
     "icon": "./src/assets/images/icon.png",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.wallnance.tycoon",
-    "buildNumber": "4"
+      "buildNumber": "5"
     },
     "android": {
       "adaptiveIcon": {
@@ -25,7 +25,7 @@
         "backgroundColor": "#f5f3ff"
       },
       "package": "com.wallnance.tycoon",
-      "versionCode": 4
+      "versionCode": 5
     },
     "web": {
       "favicon": "./src/assets/images/favicon.png",

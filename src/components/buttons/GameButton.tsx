@@ -23,6 +23,7 @@ interface GameButtonProps {
   textStyle?: StyleProp<TextStyle>;
   disabled?: boolean;
   variant?: ButtonVariant;
+  icon?: React.ComponentType<{ size: number; color: string }>;
 }
 
 export default function GameButton({ 
@@ -33,8 +34,9 @@ export default function GameButton({
   textStyle,
   disabled = false,
   variant = 'primary',
+  icon: Icon,
 }: GameButtonProps) {
-  const { styles } = useThemeStyles(createStyles);
+  const { colors: Colors, styles } = useThemeStyles(createStyles);
   const playSoundEffect = useSoundEffect();
   const scaleAnim = React.useRef(new Animated.Value(1)).current;
   
@@ -88,6 +90,7 @@ export default function GameButton({
           textStyle,
           disabled && styles.disabledText,
         ]}>
+          {Icon ? <Icon size={16} color={variant === 'secondary' ? Colors.primary[700] : '#FFFFFF'} /> : null}
           {title}
         </Text>
       </Animated.View>

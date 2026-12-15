@@ -1,19 +1,21 @@
 📦 Wallnance Tycoon – Changelog
 [Unreleased]
 
-👥 Replaced the name-only player picker with independent local save profiles. Each town now has separate finance, portfolio, WLC, learning, challenge, reward, settings, event-progress, avatar, and shop data. Existing device data migrates into the active legacy profile; additional legacy names start as clean towns.
+🔜 Planned: add offline market catch-up so simulated prices can advance based on elapsed time after the browser/app has been closed. This release preserves market state across refreshes and player resets, but the client-side ticker pauses while closed.
 
-🖼️ Login now displays each saved profile's own avatar, including shop-unlocked seasonal characters, instead of using the same sprout placeholder. Profile avatar changes sync to the selected profile record.
+[v1.11.0] - 2026-12-15
 
-🐛 Fixed StartupScreen missing its raw AsyncStorage import while loading the active profile identifier; caught during web preview validation.
+👥 Added independent player save profiles with separate wallets, portfolios, learning progress, settings, rewards, avatars, and shop inventory. New towns start fresh; the active legacy save migrates into its own profile.
 
-✅ Web preview verified Alpha and Beta load through separate save slots, a new Gamma town starts with default funds and 0 lessons/points/WLC, and the login picker renders distinct pixel-character SVGs for saved profiles. Alpha's selected avatar is stored on its own profile, independently of Beta. Shop-equipped avatars also update the login-list avatar record.
+🛍️ Added Mochi’s Cozy Shop with WLC cosmetics, a visible Profile-screen entry point, an in-profile preview for owned frames/themes, clearer insufficient-WLC feedback, and a soft error sound. The shop back arrow returns to Profile.
 
-🛍️ Added Mochi's Cozy Shop with permanent WLC cosmetics: two original seasonal profile avatars, a frosted profile frame, and two cozy interface themes. Music is not included in the shop.
+🧹 Fixed Reset Progress to clear the active town’s game data and owned cosmetics while preserving the player name/settings, other profiles, and shared market state. Reset Settings now restores preferences only. In-app confirmation dialogs work on web and mobile.
 
-🔧 Fixed shop purchase buttons remaining disabled by checking the settings hook's actual loading state. Cosmetic purchase now checks ownership and saves the WLC deduction and owned item together, preventing duplicate purchases and reducing partial-save risk. Preview checks showed Snow Mochi deducting 5 WLC and equipping, and a 5-WLC purchase with only 1 WLC being rejected without changing the wallet; these UI checks were before the final atomic-save refactor. The final refactor passes the Expo web export.
+📜 Added friendly Privacy Policy and Terms of Service pages describing local saves, CoinGecko market-data requests, simulation-only trading, and WLC limitations.
 
-🔜 Next: verify legacy-save migration plus cosmetic purchase, theme, avatar, and frame persistence after reload and logout/login; then check the same profile flow in a native build.
+🎨 Unified Home and portfolio action icons with the cozy Lucide style and added Mochi accents to Learn & Earn, Events, and Profile.
+
+✅ Web export succeeded. Browser preview verified reset confirmations, default settings, a fresh $1M/zero-assets town after progress reset, and preservation of other player profiles and shared market data.
 
 [v1.10.0] - 2026-12-15 · Christmas Edition
 

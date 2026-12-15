@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ArrowLeft, Check, Palette, ShoppingBag, Sparkles } from 'lucide-react-native';
 import Text from '@/src/components/LocalizedText';
+import { useErrorSoundEffect } from '@/src/components/AudioProvider';
 import SeasonalShopAvatar from '@/src/components/profile/SeasonalShopAvatar';
 import { usePlayerFinances } from '@/src/hooks/finance/usePlayerFinances';
 import { useSettings } from '@/src/hooks/settings/useSettings';
@@ -27,6 +28,7 @@ export default function ShopScreen() {
   const { wlcBalance, isLoading: financesLoading, purchaseCosmetic } = usePlayerFinances();
   const { settings, updateSetting, isLoading: settingsLoading } = useSettings();
   const t = useTranslation();
+  const playErrorSoundEffect = useErrorSoundEffect();
   const [ownedCosmetics, setOwnedCosmetics] = useState<string[]>([]);
   const [equippedAvatarId, setEquippedAvatarId] = useState('mina');
   const [equippedBorderId, setEquippedBorderId] = useState('none');
@@ -93,7 +95,9 @@ export default function ShopScreen() {
         setFeedback(`${item.name} purchased. Equip it from your Profile or Settings.`);
       }
     } catch (error) {
-      setFeedback(error instanceof Error ? error.message : 'Purchase could not be completed. Please try again.');
+      const message = error instanceof Error ? error.message : 'Purchase could not be completed. Please try again.';
+      if (message.toLowerCase().includes('not enough')) playErrorSoundEffect();
+      setFeedback(message);
     } finally {
       setIsBuying(false);
     }
@@ -109,7 +113,7 @@ export default function ShopScreen() {
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.topBar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} style={styles.backButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to profile" onPress={() => router.replace('/profile')} style={styles.backButton}>
             <ArrowLeft size={19} color={Colors.primary[700]} />
           </Pressable>
           <View style={styles.headerCopy}>
@@ -171,7 +175,15 @@ export default function ShopScreen() {
                   <Pressable
                     accessibilityRole="button"
                     disabled={inventoryLoading || financesLoading || settingsLoading || isBuying}
-                    onPress={() => { setFeedback(null); setConfirmItem(item); }}
+                    onPress={() => {
+                      setFeedback(null);
+                      if (wlcBalance < item.priceWlc) {
+                        setFeedback(`Not enough WLC for ${item.name}. You need ${item.priceWlc - wlcBalance} more.`);
+                        playErrorSoundEffect();
+                        return;
+                      }
+                      setConfirmItem(item);
+                    }}
                     style={styles.actionButton}
                   >
                     <Text style={styles.actionButtonText}>🪙 {item.priceWlc} WLC · <Text>Get</Text></Text>

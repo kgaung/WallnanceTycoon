@@ -12,6 +12,7 @@ const WINTER_MUSIC_TRACKS = [
 
 interface AudioControls {
   playSoundEffect: () => void;
+  playErrorSoundEffect: () => void;
   playTalkSoundEffect: () => void;
   setMusicEnabled: (enabled: boolean) => void;
 }
@@ -112,9 +113,20 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     }
   }, [settings.soundEnabled, talkPlayer]);
 
+  const playErrorSoundEffect = useCallback(() => {
+    if (!settings.soundEnabled) return;
+    try {
+      soundPlayer.volume = 0.35;
+      void soundPlayer.seekTo(0).catch((error) => console.error('Unable to rewind error sound:', error));
+      soundPlayer.play();
+    } catch (error) {
+      console.error('Unable to play error sound:', error);
+    }
+  }, [settings.soundEnabled, soundPlayer]);
+
   return (
     <AudioControlsContext.Provider
-      value={{ playSoundEffect, playTalkSoundEffect, setMusicEnabled }}
+      value={{ playSoundEffect, playErrorSoundEffect, playTalkSoundEffect, setMusicEnabled }}
     >
       {children}
     </AudioControlsContext.Provider>
@@ -127,6 +139,10 @@ export function useSoundEffect() {
 
 export function useTalkSoundEffect() {
   return useAudioControls().playTalkSoundEffect;
+}
+
+export function useErrorSoundEffect() {
+  return useAudioControls().playErrorSoundEffect;
 }
 
 export function useMusicControl() {

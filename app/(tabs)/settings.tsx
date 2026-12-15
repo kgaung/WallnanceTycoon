@@ -1,17 +1,29 @@
 import { useState } from 'react';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
 import AsyncStorage from '@/utils/playerStorage';
-import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions, Switch, Alert } from 'react-native';
+import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions, Switch, Alert, Modal, Pressable } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
-import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, Users, Vibrate, Moon, Globe, Save, ShoppingBag } from 'lucide-react-native';
+import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, Users, Vibrate, Moon, Globe, Save } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useSettings } from '@/src/hooks/settings/useSettings';
 import { useTranslation } from '@/src/hooks/settings/translations';
 import { useMusicControl } from '@/src/components/AudioProvider';
 import { useTycoonTutorial } from '@/src/components/tutorial/TycoonTutorial';
+import { PROFILE_AVATAR_KEY, PROFILE_BORDER_STORAGE_KEY, SHOP_OWNED_STORAGE_KEY } from '@/src/constants/cosmeticShop';
+import { setActivePlayerAvatar } from '@/utils/playerProfiles';
+import { reloadPlayerApplication } from '@/utils/playerStorage';
+
+const PLAYER_PROGRESS_KEYS = new Set([
+  '@wallnance_balance', '@wallnance_portfolio', '@wallnance_last_update', '@wallnance_player_stats',
+  '@wallnance_transactions', '@wallnance_wlc_balance', '@wallnance_applied_currency_rewards',
+  '@wallnance_learning', '@wallnance_quests', '@wallnance_challenges', '@wallnance_streak',
+  '@wallnance_lessons_completed', '@wallnance_achievements', '@wallnance_rewards_system',
+  '@wallnance_last_visit', '@wallnance_events_count', SHOP_OWNED_STORAGE_KEY,
+  '@wallnance_player_avatar', '@wallnance_player_border', 'gameData', 'gameState',
+]);
 
 export default function SettingsScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
@@ -24,36 +36,41 @@ export default function SettingsScreen() {
   const t = useTranslation();
   const setMusicEnabled = useMusicControl();
   const openTutorial = useTycoonTutorial((state) => state.openTutorial);
+  const [resetDialog, setResetDialog] = useState<'progress' | 'settings' | null>(null);
+  const [resetComplete, setResetComplete] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
 
-  const handleResetProgress = () => {
-    Alert.alert(
-      t('Reset Progress'),
-      t('Reset Progress alert'),
-      [
-        { text: t('Cancel'), style: 'cancel' },
-        {
-          text: t('Reset'),
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const keys = await AsyncStorage.getAllKeys();
-              const gameKeys = keys.filter(key =>
-                key.startsWith('game') ||
-                key.includes('portfolio') ||
-                key.includes('market') ||
-                key.includes('achievements') ||
-                key.includes('rewards') ||
-                key.includes('learning')
-              );
-              await AsyncStorage.multiRemove(gameKeys);
-              Alert.alert(t('Success'), t('Game progress has been reset. Please restart the app.'));
-            } catch (error) {
-              Alert.alert(t('Error'), t('Failed to reset progress. Please try again.'));
-            }
-          },
-        },
-      ]
-    );
+  const openResetDialog = (kind: 'progress' | 'settings') => {
+    setResetComplete(false);
+    setResetError('');
+    setResetDialog(kind);
+  };
+
+  const confirmReset = async () => {
+    if (!resetDialog || isResetting) return;
+    setIsResetting(true);
+    setResetError('');
+    try {
+      if (resetDialog === 'settings') {
+        await resetSettings();
+      } else {
+        const keys = await AsyncStorage.getAllKeys();
+        const gameKeys = keys.filter(key => PLAYER_PROGRESS_KEYS.has(key) || key.startsWith('@wallnance_winter_festival_'));
+        await AsyncStorage.multiRemove(gameKeys);
+        await AsyncStorage.multiSet([
+          [PROFILE_AVATAR_KEY, 'mina'],
+          [PROFILE_BORDER_STORAGE_KEY, 'none'],
+        ]);
+        await setActivePlayerAvatar('mina');
+      }
+      setResetComplete(true);
+    } catch (error) {
+      console.error('Could not reset player data:', error);
+      setResetError(resetDialog === 'progress' ? 'Could not reset progress. Please try again.' : 'Could not reset settings. Please try again.');
+    } finally {
+      setIsResetting(false);
+    }
   };
 
   const persistSetting = async <K extends keyof typeof settings>(
@@ -81,24 +98,7 @@ export default function SettingsScreen() {
   };
 
   const handleResetSettings = () => {
-    Alert.alert(
-      t('Reset Settings'),
-      t('Restore all settings to their default values?'),
-      [
-        { text: t('Cancel'), style: 'cancel' },
-        {
-          text: t('Reset'),
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await resetSettings();
-            } catch {
-              Alert.alert(t('Error'), t('Unable to reset settings. Please try again.'));
-            }
-          },
-        },
-      ]
-    );
+    openResetDialog('settings');
   };
 
   return (
@@ -287,22 +287,7 @@ export default function SettingsScreen() {
 
           <TouchableOpacity
             style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
-            onPress={() => router.push('/shop')}
-          >
-            <View style={styles.settingLeft}>
-              <ShoppingBag size={isSmallScreen ? 16 : 20} color={Colors.primary[600]} />
-              <Text style={[styles.settingLabel, isSmallScreen && styles.settingLabelSmall]}>
-                Mochi's Cozy Shop
-              </Text>
-            </View>
-            <Text style={[styles.settingValue, isSmallScreen && styles.settingValueSmall]}>
-              Spend WLC
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
-            onPress={handleResetProgress}
+            onPress={() => openResetDialog('progress')}
           >
             <View style={styles.settingLeft}>
               <RefreshCw size={isSmallScreen ? 16 : 20} color={Colors.error[600]} />
@@ -330,7 +315,7 @@ export default function SettingsScreen() {
             Legal
           </Text>
 
-          <TouchableOpacity style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}>
+          <TouchableOpacity style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]} onPress={() => router.push('/privacy')}>
             <View style={styles.settingLeft}>
               <Shield size={isSmallScreen ? 16 : 20} color={Colors.neutral[600]} />
               <Text style={[styles.settingLabel, isSmallScreen && styles.settingLabelSmall]}>
@@ -339,7 +324,7 @@ export default function SettingsScreen() {
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}>
+          <TouchableOpacity style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]} onPress={() => router.push('/terms')}>
             <View style={styles.settingLeft}>
               <FileText size={isSmallScreen ? 16 : 20} color={Colors.neutral[600]} />
               <Text style={[styles.settingLabel, isSmallScreen && styles.settingLabelSmall]}>
@@ -379,7 +364,43 @@ export default function SettingsScreen() {
           </Text>
         </View>
       </ScrollView>
-
+      <Modal visible={Boolean(resetDialog)} transparent animationType="fade" onRequestClose={() => !isResetting && setResetDialog(null)}>
+        <View style={styles.resetModalBackdrop}>
+          <View style={styles.resetModalCard}>
+            <Text style={styles.resetModalTitle}>
+              {resetComplete ? (resetDialog === 'progress' ? 'Fresh start!' : 'Settings refreshed!') : (resetDialog === 'progress' ? 'Reset this town?' : 'Reset your settings?')}
+            </Text>
+            <Text style={styles.resetModalBody}>
+              {resetComplete
+                ? (resetDialog === 'progress' ? 'Your wallet, lessons, rewards, and owned cosmetics are reset. Your name and settings are safe.' : 'Your preferences are back to their defaults. Your game progress is safe.')
+                : (resetDialog === 'progress'
+                  ? 'This clears this player’s cash, portfolio, WLC, lessons, challenges, rewards, achievements, event progress, and owned cosmetics. Your name and settings stay; other player profiles and shared market prices are untouched.'
+                  : 'This restores audio, language, theme, notifications, and gameplay preferences. Your wallet, lessons, rewards, and cosmetics stay right where they are.')}
+            </Text>
+            {resetError ? <Text accessibilityRole="alert" style={styles.resetError}>{resetError}</Text> : null}
+            <View style={styles.resetModalActions}>
+              {!resetComplete ? (
+                <>
+                  <Pressable accessibilityRole="button" disabled={isResetting} onPress={() => setResetDialog(null)} style={styles.resetCancelButton}>
+                    <Text style={styles.resetCancelText}>{t('Cancel')}</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" disabled={isResetting} onPress={() => void confirmReset()} style={styles.resetConfirmButton}>
+                    <Text style={styles.resetConfirmText}>{isResetting ? 'Resetting…' : t('Reset')}</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable accessibilityRole="button" onPress={() => {
+                  const shouldReload = resetDialog === 'progress';
+                  setResetDialog(null);
+                  if (shouldReload) void reloadPlayerApplication();
+                }} style={styles.resetConfirmButton}>
+                  <Text style={styles.resetConfirmText}>{resetDialog === 'progress' ? 'Reload town' : 'Done'}</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -603,4 +624,14 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   saveButtonTextSmall: {
     fontSize: 14,
   },
+  resetModalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Layout.spacing.lg, backgroundColor: 'rgba(26, 24, 21, 0.56)' },
+  resetModalCard: { width: '100%', maxWidth: 430, padding: Layout.spacing.lg, borderRadius: Layout.borderRadius.lg, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border, ...Layout.shadows.large },
+  resetModalTitle: { color: Colors.text, fontFamily: 'Nunito-Bold', fontSize: 20 },
+  resetModalBody: { marginTop: Layout.spacing.sm, color: Colors.textSecondary, fontFamily: 'Nunito-Regular', fontSize: 13, lineHeight: 20 },
+  resetError: { marginTop: Layout.spacing.sm, color: Colors.error[700], fontFamily: 'Nunito-SemiBold', fontSize: 12 },
+  resetModalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: Layout.spacing.sm, marginTop: Layout.spacing.lg },
+  resetCancelButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: Layout.spacing.md, borderRadius: Layout.borderRadius.pill, backgroundColor: Colors.background },
+  resetCancelText: { color: Colors.textSecondary, fontFamily: 'Nunito-Bold', fontSize: 12 },
+  resetConfirmButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: Layout.spacing.lg, borderRadius: Layout.borderRadius.pill, backgroundColor: Colors.primary[700] },
+  resetConfirmText: { color: '#FFFFFF', fontFamily: 'Nunito-Bold', fontSize: 12 },
 });

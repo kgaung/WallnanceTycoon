@@ -28,6 +28,7 @@ import { LearningQuest, LearningLesson, DailyChallenge } from '@/src/types/game'
 import LessonModal from '@/src/components/learning/LessonModal';
 import AchievementNotification from '@/src/components/notifications/AchievementNotification';
 import RewardsModal from '@/src/components/rewards/RewardsModal';
+import MochiAccent from '@/src/components/branding/MochiAccent';
 
 
 export default function LearnAndEarnScreen() {
@@ -486,12 +487,10 @@ const activeRewardMultiplier = Math.min(
         {/* Header */}
         <View style={[styles.header, isSmallScreen && styles.headerSmall]}>
           <View style={[styles.headerTop, isNarrowScreen && styles.headerTopNarrow]}>
-            <Text
-              numberOfLines={isNarrowScreen ? 1 : undefined}
-              style={[styles.title, isSmallScreen && styles.titleSmall, isNarrowScreen && styles.titleNarrow]}
-            >
-              Learn & Earn
-            </Text>
+            <View style={styles.learnTitleRow}>
+              <Text numberOfLines={isNarrowScreen ? 1 : undefined} style={[styles.title, isSmallScreen && styles.titleSmall, isNarrowScreen && styles.titleNarrow]}>Learn & Earn</Text>
+              <MochiAccent size={isSmallScreen ? 32 : 38} />
+            </View>
             <TouchableOpacity
               style={[
                 styles.rewardsButton,
@@ -880,6 +879,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   headerSmall: { marginBottom: Layout.spacing.lg, marginTop: Layout.spacing.sm, padding: Layout.spacing.md },
   headerTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: Layout.spacing.xs },
+  learnTitleRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Layout.spacing.sm },
   headerTopNarrow: { flexDirection: 'column', alignItems: 'stretch', gap: Layout.spacing.xs },
   title: { fontFamily: 'Nunito-Bold', fontSize: 32, color: Colors.text },
   titleSmall: { fontSize: 24 },

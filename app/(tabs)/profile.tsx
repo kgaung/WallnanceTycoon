@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import AsyncStorage from '@/utils/playerStorage';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Pressable, Modal, TextInput, useWindowDimensions } from 'react-native';
+import { useRouter } from 'expo-router';
 import Text from '@/src/components/LocalizedText';
 import { User, Trophy, TrendingUp, BookOpen, Calendar, Award, Target, Pencil, X } from 'lucide-react-native';
 import BaseColors from '@/src/constants/Colors';
@@ -15,8 +16,12 @@ import PixelInvestorCharacter, { PIXEL_INVESTORS } from '@/src/components/market
 import SeasonalShopAvatar, { type SeasonalShopAvatarId } from '@/src/components/profile/SeasonalShopAvatar';
 import { PROFILE_AVATAR_KEY, PROFILE_BORDER_STORAGE_KEY, SHOP_COSMETICS, SHOP_OWNED_STORAGE_KEY } from '@/src/constants/cosmeticShop';
 import { setActivePlayerAvatar } from '@/utils/playerProfiles';
+import { useSettings } from '@/src/hooks/settings/useSettings';
+import MochiAccent from '@/src/components/branding/MochiAccent';
 
 export default function ProfileScreen() {
+  const router = useRouter();
+  const { settings, updateSetting } = useSettings();
   const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const isSmallScreen = width < 400;
@@ -36,6 +41,7 @@ export default function ProfileScreen() {
   const [draftAvatar, setDraftAvatar] = useState('mina');
   const [profileBorder, setProfileBorder] = useState('none');
   const [draftBorder, setDraftBorder] = useState('none');
+  const [draftTheme, setDraftTheme] = useState(settings.gameTheme);
   const [ownedCosmetics, setOwnedCosmetics] = useState<string[]>([]);
 
   useFocusEffect(useCallback(() => {
@@ -94,6 +100,7 @@ export default function ProfileScreen() {
     setProfileNameInput(companyName ?? '');
     setDraftAvatar(profileAvatar);
     setDraftBorder(profileBorder);
+    setDraftTheme(settings.gameTheme);
     setProfileEditError('');
     setIsEditingProfile(true);
   };
@@ -113,6 +120,7 @@ export default function ProfileScreen() {
           [PROFILE_BORDER_STORAGE_KEY, draftBorder],
         ]);
         await setActivePlayerAvatar(draftAvatar);
+        await updateSetting('gameTheme', draftTheme);
         setProfileAvatar(draftAvatar);
         setProfileBorder(draftBorder);
         setProfileEditError('');
@@ -208,6 +216,15 @@ export default function ProfileScreen() {
             <Text style={styles.editProfileButtonText}>Edit</Text>
           </Pressable>
         </View>
+
+        <Pressable accessibilityRole="button" accessibilityLabel="Open Mochi's Cozy Shop" onPress={() => router.push('/shop')} style={styles.shopBanner}>
+          <View style={styles.shopBannerIcon}><MochiAccent size={40} /></View>
+          <View style={styles.shopBannerCopy}>
+            <Text style={styles.shopBannerTitle}>Mochi’s Cozy Shop</Text>
+            <Text style={styles.shopBannerSubtitle}>Browse avatars, frames & themes · Spend WLC</Text>
+          </View>
+          <Text style={styles.shopBannerArrow}>›</Text>
+        </Pressable>
 
         {/* Tab Navigation */}
         <View style={[styles.tabContainer, isSmallScreen && styles.tabContainerSmall]}>
@@ -462,7 +479,7 @@ export default function ProfileScreen() {
         visible={isEditingProfile}
         transparent
         animationType="fade"
-        onRequestClose={() => setIsEditingProfile(false)}
+        onRequestClose={() => { setIsEditingProfile(false); void updateSetting('gameTheme', settings.gameTheme); }}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.editModal}>
@@ -474,12 +491,13 @@ export default function ProfileScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Close profile editor"
-                onPress={() => setIsEditingProfile(false)}
+                onPress={() => { setIsEditingProfile(false); void updateSetting('gameTheme', settings.gameTheme); }}
                 style={styles.closeButton}
               >
                 <X size={18} color={Colors.neutral[600]} />
               </Pressable>
             </View>
+            <ScrollView style={styles.editModalBody} contentContainerStyle={styles.editModalBodyContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             <Text style={styles.inputLabel}>Display name</Text>
             <TextInput
               value={profileNameInput}
@@ -508,7 +526,10 @@ export default function ProfileScreen() {
                 </Pressable>
               ))}
             </View>
-            <Text style={styles.inputLabel}>Profile frame</Text>
+            <Text style={styles.inputLabel}>Profile frame preview</Text>
+            <View style={[styles.profileCosmeticPreview, draftBorder === 'frosted' && styles.frostedPreview]}>
+              {renderProfileAvatar(draftAvatar, 56)}
+            </View>
             <View style={styles.frameChoices}>
               {[
                 { id: 'none', name: 'None' },
@@ -525,11 +546,31 @@ export default function ProfileScreen() {
                 </Pressable>
               ))}
             </View>
+            <Text style={styles.inputLabel}>Theme preview</Text>
+            <View style={styles.frameChoices}>
+              {[
+                { id: 'cozy', name: 'Cozy' },
+                ...(ownedCosmetics.includes('theme_pine') ? [{ id: 'pine', name: 'Pine Garden' }] : []),
+                ...(ownedCosmetics.includes('theme_berry') ? [{ id: 'berry', name: 'Berry Cottage' }] : []),
+              ].map((theme) => (
+                <Pressable
+                  key={theme.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: draftTheme === theme.id }}
+                  onPress={() => {
+                    setDraftTheme(theme.id as typeof settings.gameTheme);
+                    void updateSetting('gameTheme', theme.id as typeof settings.gameTheme);
+                  }}
+                  style={[styles.frameChoice, draftTheme === theme.id && styles.frameChoiceSelected]}
+                ><Text style={styles.avatarChoiceName}>{theme.name}</Text></Pressable>
+              ))}
+            </View>
             {(profileEditError || companyNameError) ? (
               <Text style={styles.profileError}>{profileEditError || companyNameError}</Text>
             ) : null}
+            </ScrollView>
             <View style={styles.modalActions}>
-              <Pressable accessibilityRole="button" onPress={() => setIsEditingProfile(false)} style={styles.cancelButton}>
+              <Pressable accessibilityRole="button" onPress={() => { setIsEditingProfile(false); void updateSetting('gameTheme', settings.gameTheme); }} style={styles.cancelButton}>
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={saveProfileName} style={styles.saveProfileButton}>
@@ -612,6 +653,14 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   frameChoices: { flexDirection: 'row', gap: Layout.spacing.sm, marginBottom: Layout.spacing.md },
   frameChoice: { paddingHorizontal: Layout.spacing.md, paddingVertical: Layout.spacing.sm, borderWidth: 1, borderColor: Colors.border, borderRadius: Layout.borderRadius.pill, backgroundColor: Colors.background },
   frameChoiceSelected: { borderColor: Colors.primary[500], backgroundColor: Colors.primary[50] },
+  profileCosmeticPreview: { alignSelf: 'center', width: 76, height: 76, marginBottom: Layout.spacing.sm, borderRadius: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.card, borderWidth: 2, borderColor: Colors.border },
+  frostedPreview: { borderWidth: 5, borderColor: '#A8C19F' },
+  shopBanner: { flexDirection: 'row', alignItems: 'center', gap: Layout.spacing.md, marginBottom: Layout.spacing.lg, padding: Layout.spacing.md, borderRadius: Layout.borderRadius.lg, borderWidth: 1, borderColor: Colors.accent[200], backgroundColor: Colors.accent[50] },
+  shopBannerIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: Layout.borderRadius.md, backgroundColor: Colors.card },
+  shopBannerCopy: { flex: 1 },
+  shopBannerTitle: { color: Colors.text, fontFamily: 'Nunito-Bold', fontSize: 15 },
+  shopBannerSubtitle: { color: Colors.textSecondary, fontFamily: 'Nunito-Regular', fontSize: 11, marginTop: 2 },
+  shopBannerArrow: { color: Colors.primary[700], fontSize: 25, fontFamily: 'Nunito-Bold' },
   profileInfo: {
     flex: 1,
   },
@@ -1012,6 +1061,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   editModal: {
     width: '100%',
     maxWidth: 440,
+    maxHeight: '92%',
     backgroundColor: Colors.card,
     borderRadius: 24,
     borderWidth: 1,
@@ -1025,6 +1075,8 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: Layout.spacing.lg,
   },
+  editModalBody: { flexShrink: 1 },
+  editModalBodyContent: { paddingBottom: Layout.spacing.sm },
   modalEyebrow: {
     fontFamily: 'Nunito-Bold',
     fontSize: 10,

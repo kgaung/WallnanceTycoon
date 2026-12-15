@@ -7,6 +7,7 @@ import { useMarketPrices } from '../../src/hooks/market/useMarketPrices';
 import { useCompanyName } from '../../src/hooks/useCompanyName';
 import { useMarketNews } from '../../src/hooks/market/useMarketNews';
 import ChristmasSnowfall from '@/src/components/seasonal/ChristmasSnowfall';
+import { ChartNoAxesCombined, Coins, GraduationCap, Trophy } from 'lucide-react-native';
 import { isChristmasSeason } from '@/src/constants/seasonal';
 
 function formatMoney(value: number): string {
@@ -186,15 +187,15 @@ export default function HomeScreen() {
       borderColor: Colors.border,
       justifyContent: 'space-between',
     },
-    actionEmoji: { fontSize: 23 },
+    actionIcon: { width: 42, height: 42, borderRadius: 15, backgroundColor: Colors.primary[50], alignItems: 'center', justifyContent: 'center' },
     actionLabel: { color: Colors.text, fontSize: 13, fontWeight: '800', marginTop: 11 },
   });
 
   const actions = [
-    { title: 'Explore market', emoji: '🪙', route: '/market' as const },
-    { title: 'View assets', emoji: '📊', route: '/portfolio' as const },
-    { title: 'Learn & earn', emoji: '📚', route: '/LearnAndEarn' as const },
-    { title: 'Challenges', emoji: '🏆', route: '/events' as const },
+    { title: 'Explore market', Icon: Coins, route: '/market' as const },
+    { title: 'View assets', Icon: ChartNoAxesCombined, route: '/portfolio' as const },
+    { title: 'Learn & earn', Icon: GraduationCap, route: '/LearnAndEarn' as const },
+    { title: 'Challenges', Icon: Trophy, route: '/events' as const },
   ];
 
   return (
@@ -329,14 +330,14 @@ export default function HomeScreen() {
           </View>
         </View>
         <View style={styles.actionGrid}>
-          {actions.map((action) => (
+          {actions.map(({ Icon, ...action }) => (
             <TouchableOpacity
               key={action.title}
               style={styles.actionCard}
               onPress={() => router.push(action.route)}
               activeOpacity={0.8}
             >
-              <Text style={styles.actionEmoji}>{action.emoji}</Text>
+              <View style={styles.actionIcon}><Icon size={23} color={Colors.primary[700]} strokeWidth={2.2} /></View>
               <Text style={styles.actionLabel}>{action.title}</Text>
             </TouchableOpacity>
           ))}

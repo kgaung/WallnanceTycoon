@@ -13,6 +13,7 @@ import { useCompanyShares } from '@/src/hooks/useCompanyShares';
 import PortfolioInsights from '@/src/components/charts/PortfolioInsights';
 import MarketPriceChart from '@/src/components/charts/MarketPriceChart';
 import { getMarketPriceHistoryKey, useMarketPriceHistory } from '@/src/hooks/market/priceHistory';
+import { ChartNoAxesCombined, ArrowDownToLine, ArrowUpFromLine, X } from 'lucide-react-native';
 
 export default function PortfolioScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
@@ -360,7 +361,8 @@ export default function PortfolioScreen() {
                 isTablet && styles.buttonContainerTablet
               ]}>
                 <GameButton
-                  title={isSmallScreen ? '📈 Buy' : '📈 Buy more'}
+                  title={isSmallScreen ? 'Buy' : 'Buy more'}
+                  icon={ArrowDownToLine}
                   variant="success"
                   onPress={() => {
                     (navigation as any).navigate('market', {
@@ -373,7 +375,8 @@ export default function PortfolioScreen() {
                   textStyle={[styles.assetActionText, isSmallScreen && styles.assetActionTextSmall, isTablet && styles.assetActionTextTablet]}
                 />
                 <GameButton
-                  title={isSmallScreen ? '📉 Sell' : '📉 Sell asset'}
+                  title={isSmallScreen ? 'Sell' : 'Sell asset'}
+                  icon={ArrowUpFromLine}
                   variant="danger"
                   onPress={() => openSellModal(coin.name)}
                   containerStyle={styles.assetActionPressable}
@@ -381,7 +384,8 @@ export default function PortfolioScreen() {
                   textStyle={[styles.assetActionText, isSmallScreen && styles.assetActionTextSmall, isTablet && styles.assetActionTextTablet]}
                 />
                 <GameButton
-                  title={selectedAsset === coin.name ? '✕ Close' : '📊 Analyze'}
+                  title={selectedAsset === coin.name ? 'Close' : 'Analyze'}
+                  icon={selectedAsset === coin.name ? X : ChartNoAxesCombined}
                   variant="secondary"
                   onPress={() => setSelectedAsset(selectedAsset === coin.name ? null : coin.name)}
                   containerStyle={styles.assetActionPressable}

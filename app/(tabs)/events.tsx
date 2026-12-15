@@ -21,6 +21,7 @@ import ChristmasFestivalCard from '@/src/components/seasonal/ChristmasFestivalCa
 import ChristmasSnowfall from '@/src/components/seasonal/ChristmasSnowfall';
 import { isChristmasSeason } from '@/src/constants/seasonal';
 import { DailyChallenge, GameEvent } from '@/src/types/game';
+import MochiAccent from '@/src/components/branding/MochiAccent';
 
 type EventsTab = 'active' | 'upcoming' | 'challenges';
 
@@ -215,9 +216,10 @@ export default function EventsScreen() {
             <TrendingUp size={14} color={Colors.primary[600]} />
             <Text style={styles.eyebrowText}>TYCOON LEAGUE</Text>
           </View>
-          <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>
-            Events & Challenges
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, isSmallScreen && styles.titleSmall]}>Events & Challenges</Text>
+            <MochiAccent size={isSmallScreen ? 34 : 42} />
+          </View>
           <Text style={styles.subtitle}>
             Trade the market. Complete your missions. Build your empire.
           </Text>
@@ -390,6 +392,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     color: Colors.primary[600],
   },
   title: { fontFamily: 'Nunito-Bold', fontSize: 30, color: Colors.text },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Layout.spacing.sm },
   titleSmall: { fontSize: 24 },
   subtitle: {
     marginTop: 4,
