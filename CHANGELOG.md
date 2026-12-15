@@ -3,6 +3,8 @@
 
 🔜 Planned: add offline market catch-up so simulated prices can advance based on elapsed time after the browser/app has been closed. This release preserves market state across refreshes and player resets, but the client-side ticker pauses while closed.
 
+🔜 Planned: add an A2P (AI-to-Player) market ecosystem with 10 AI traders and big companies/whales—running simulated background buy/sell waves to keep market cycles alive, plus an A2P sector where AI traders post live "Want to Buy" and "Want to Sell" offers for players to trade with directly.
+
 [v1.11.0] - 2026-12-15
 
 👥 Added independent player save profiles with separate wallets, portfolios, learning progress, settings, rewards, avatars, and shop inventory. New towns start fresh; the active legacy save migrates into its own profile.
