@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/utils/playerStorage';
 import {
   addLearningPoints,
   POINTS_TO_COINS_RATE as POINT_TO_COIN_RATE,

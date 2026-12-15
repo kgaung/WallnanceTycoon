@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/utils/playerStorage';
 import { create } from 'zustand';
 import { useMarketPrices, getMarketItemByName } from '../market/useMarketPrices';
 import { useCompanyShares } from '../useCompanyShares';
@@ -7,6 +7,7 @@ import { useGameEvents } from '../useGameEvents';
 import { useAchievements } from '../useAchievements';
 import { Transaction, PlayerStats } from '@/src/types/game';
 import { recordDailyChallengeProgress } from '@/src/hooks/useLearningSystem';
+import { SHOP_OWNED_STORAGE_KEY } from '@/src/constants/cosmeticShop';
 import {
   useLearningStore,
   addLearningPoints,
@@ -71,6 +72,8 @@ const useFinanceStore = create<FinanceStore>((set) => ({
   setPlayerStats: (stats)     => set({ playerStats: stats }),
   setWlcBalance:  (wlc)       => set({ wlcBalance: wlc }),
 }));
+
+let wlcSpendQueue: Promise<void> = Promise.resolve();
 
 // ── Helper ────────────────────────────────────────────────────────────────────
 const generateTxId = () =>
@@ -304,6 +307,37 @@ export function usePlayerFinances() {
     setLastUpdate(now);
   };
 
+  const purchaseCosmetic = (cosmeticId: string, amount: number): Promise<string[]> => {
+    const purchase = async () => {
+      if (!cosmeticId || !Number.isSafeInteger(amount) || amount <= 0) {
+        throw new Error('Invalid cosmetic purchase.');
+      }
+      const currentWlc = useFinanceStore.getState().wlcBalance;
+      if (currentWlc < amount) throw new Error('Not enough WLC for this item.');
+
+      const serializedOwned = await AsyncStorage.getItem(SHOP_OWNED_STORAGE_KEY);
+      const parsed: unknown = serializedOwned ? JSON.parse(serializedOwned) : [];
+      if (!Array.isArray(parsed) || parsed.some((id) => typeof id !== 'string')) {
+        throw new Error('Saved cosmetic collection is invalid.');
+      }
+      const owned = parsed as string[];
+      if (owned.includes(cosmeticId)) throw new Error('You already own this item.');
+
+      const nextWlc = currentWlc - amount;
+      const nextOwned = [...owned, cosmeticId];
+      await AsyncStorage.multiSet([
+        [WLC_BALANCE_KEY, nextWlc.toString()],
+        [SHOP_OWNED_STORAGE_KEY, JSON.stringify(nextOwned)],
+      ]);
+      useFinanceStore.getState().setWlcBalance(nextWlc);
+      return nextOwned;
+    };
+
+    const operation = wlcSpendQueue.then(purchase, purchase);
+    wlcSpendQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+  };
+
   // ── buyCoin ─────────────────────────────────────────────────────────────────
   const buyCoin = async (coinName: string, quantity: number, price: number) => {
     const eventMultiplier = getEventMultiplier(coinName);
@@ -509,6 +543,7 @@ export function usePlayerFinances() {
     buyFromMarket,
     redeemPointsForWLC,
     creditRewardCurrencies,
+    purchaseCosmetic,
     getEquityValue,
     getRecentTransactions,
     getDailyPnL,

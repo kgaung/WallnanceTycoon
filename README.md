@@ -13,7 +13,8 @@ Wallnance Tycoon is a cozy, single-player financial-literacy and market simulati
 - **NPC investor activity:** Six pixel-art investor characters place simulated orders in response to coin trends. One recent order appears in the Market activity card and can slightly affect simulated coin prices; NPCs never use the player's funds. Orders occur on a real-time interval.
 - **Learning and progression:** Six learning quests with 21 lessons, daily challenges, points, in-game cash rewards, achievements, and a points-to-WLC exchange.
 - **Events:** Live and upcoming market events, daily challenges, and a December-only Winter Festival with snowfall, a soft four-track holiday music rotation, ornament challenges, and a one-time gift.
-- **Player profile:** Change the player name and select a locally saved pixel-art avatar.
+- **Player profiles:** Create up to five independent local towns, each with its own wallet, portfolio, learning progress, settings, WLC, cosmetics, and avatar. Existing save data migrates into the active legacy profile.
+- **Mochi's Cozy Shop:** Spend earned WLC on permanent cosmetics, including two original seasonal avatars, a profile frame, and cozy color themes. Purchases are confirmed and saved locally. No real-money purchases or randomized boxes.
 - **Mochi's tutorial:** A replayable animated pixel-cat walkthrough with dialogue and voice sounds controlled by the Sound Effects setting.
 - **Languages:** English, Spanish, French, and Myanmar Unicode (Burmese). Burmese translations cover core screens and learning content; untranslated text falls back to English.
 - **Settings:** Music and sound controls, notifications, haptic feedback, dark mode, language selection, and other gameplay preferences.
@@ -22,7 +23,7 @@ Wallnance Tycoon is a cozy, single-player financial-literacy and market simulati
 
 - **Cash** is the main in-game currency used for simulated trades.
 - **Learning points** are earned through lessons and challenges.
-- **WLC (Wallnance Coin)** is an in-game wallet balance. Players can exchange learning points for WLC. A WLC shop or real-money purchase flow is not currently available; WLC has no real-world value in this game.
+- **WLC (Wallnance Coin)** is an in-game wallet balance. Players can exchange learning points for WLC and spend it on cosmetic shop items. It has no real-world value and is not purchasable with real money.
 
 ## Time and saves
 

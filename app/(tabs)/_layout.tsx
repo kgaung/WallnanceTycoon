@@ -335,6 +335,7 @@ export default function TabLayout() {
             ),
           }}
         />
+        <Tabs.Screen name="shop" options={{ href: null }} />
       </Tabs>
       <TycoonTutorialOverlay
         visible={tutorialVisible}

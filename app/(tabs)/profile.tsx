@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { useCallback, useState } from 'react';
+import AsyncStorage from '@/utils/playerStorage';
+import { useFocusEffect } from '@react-navigation/native';
 import { View, StyleSheet, ScrollView, TouchableOpacity, Pressable, Modal, TextInput, useWindowDimensions } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import { User, Trophy, TrendingUp, BookOpen, Calendar, Award, Target, Pencil, X } from 'lucide-react-native';
@@ -11,8 +12,9 @@ import { useAchievements } from '@/src/hooks/useAchievements';
 import { useLearningSystem } from '@/src/hooks/useLearningSystem';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
 import PixelInvestorCharacter, { PIXEL_INVESTORS } from '@/src/components/market/PixelInvestorCharacter';
-
-const PROFILE_AVATAR_KEY = '@wallnance_player_avatar';
+import SeasonalShopAvatar, { type SeasonalShopAvatarId } from '@/src/components/profile/SeasonalShopAvatar';
+import { PROFILE_AVATAR_KEY, PROFILE_BORDER_STORAGE_KEY, SHOP_COSMETICS, SHOP_OWNED_STORAGE_KEY } from '@/src/constants/cosmeticShop';
+import { setActivePlayerAvatar } from '@/utils/playerProfiles';
 
 export default function ProfileScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
@@ -32,16 +34,29 @@ export default function ProfileScreen() {
   const [profileEditError, setProfileEditError] = useState('');
   const [profileAvatar, setProfileAvatar] = useState('mina');
   const [draftAvatar, setDraftAvatar] = useState('mina');
+  const [profileBorder, setProfileBorder] = useState('none');
+  const [draftBorder, setDraftBorder] = useState('none');
+  const [ownedCosmetics, setOwnedCosmetics] = useState<string[]>([]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
-    AsyncStorage.getItem(PROFILE_AVATAR_KEY).then((storedAvatar) => {
-      if (active && PIXEL_INVESTORS.some((avatar) => avatar.id === storedAvatar)) {
-        setProfileAvatar(storedAvatar!);
+    Promise.all([
+      AsyncStorage.getItem(PROFILE_AVATAR_KEY),
+      AsyncStorage.getItem(PROFILE_BORDER_STORAGE_KEY),
+      AsyncStorage.getItem(SHOP_OWNED_STORAGE_KEY),
+    ]).then(([storedAvatar, storedBorder, storedOwned]) => {
+      if (!active) return;
+      setProfileAvatar(storedAvatar || 'mina');
+      setProfileBorder(storedBorder || 'none');
+      if (storedOwned) {
+        const parsed: unknown = JSON.parse(storedOwned);
+        if (Array.isArray(parsed)) {
+          setOwnedCosmetics(parsed.filter((id): id is string => typeof id === 'string'));
+        }
       }
-    }).catch((error) => console.error('Could not load profile avatar:', error));
+    }).catch((error) => console.error('Could not load profile cosmetics:', error));
     return () => { active = false; };
-  }, []);
+  }, []));
 
   const calculateLevel = () => {
     const baseXP = 1000;
@@ -78,6 +93,7 @@ export default function ProfileScreen() {
   const openProfileEditor = () => {
     setProfileNameInput(companyName ?? '');
     setDraftAvatar(profileAvatar);
+    setDraftBorder(profileBorder);
     setProfileEditError('');
     setIsEditingProfile(true);
   };
@@ -92,8 +108,13 @@ export default function ProfileScreen() {
     const saved = await setCompanyName(trimmedName);
     if (saved) {
       try {
-        await AsyncStorage.setItem(PROFILE_AVATAR_KEY, draftAvatar);
+        await AsyncStorage.multiSet([
+          [PROFILE_AVATAR_KEY, draftAvatar],
+          [PROFILE_BORDER_STORAGE_KEY, draftBorder],
+        ]);
+        await setActivePlayerAvatar(draftAvatar);
         setProfileAvatar(draftAvatar);
+        setProfileBorder(draftBorder);
         setProfileEditError('');
         setIsEditingProfile(false);
       } catch (error) {
@@ -103,6 +124,21 @@ export default function ProfileScreen() {
     } else {
       setProfileEditError('Could not save your profile name. Please try again.');
     }
+  };
+
+  const seasonalAvatarOptions = SHOP_COSMETICS
+    .filter((item) => item.category === 'avatar' && ownedCosmetics.includes(item.id) && item.avatarId)
+    .map((item) => ({ id: item.avatarId!, name: item.name }));
+  const avatarOptions = [
+    ...PIXEL_INVESTORS.map((avatar) => ({ id: avatar.id, name: avatar.name })),
+    ...seasonalAvatarOptions,
+  ];
+  const renderProfileAvatar = (avatarId: string, size: number, animated = false) => {
+    if (avatarId === 'seasonal_snow_mochi' || avatarId === 'seasonal_gingerbread') {
+      return <SeasonalShopAvatar avatarId={avatarId as SeasonalShopAvatarId} size={size} />;
+    }
+    const investor = PIXEL_INVESTORS.find((avatar) => avatar.id === avatarId) ?? PIXEL_INVESTORS[0];
+    return <PixelInvestorCharacter animated={animated} palette={investor.palette} />;
   };
 
   return (
@@ -118,11 +154,9 @@ export default function ProfileScreen() {
             styles.avatarContainer,
             isSmallScreen && styles.avatarContainerSmall,
             isNarrowScreen && styles.avatarContainerNarrow,
+            profileBorder === 'frosted' && styles.frostedProfileBorder,
           ]}>
-            <PixelInvestorCharacter
-              animated={false}
-              palette={PIXEL_INVESTORS.find((avatar) => avatar.id === profileAvatar)?.palette ?? PIXEL_INVESTORS[0].palette}
-            />
+            {renderProfileAvatar(profileAvatar, isSmallScreen ? 52 : 64)}
           </View>
           <View style={[styles.profileInfo, isNarrowScreen && styles.profileInfoNarrow]}>
             <Text style={[
@@ -460,7 +494,7 @@ export default function ProfileScreen() {
             <Text style={styles.inputHint}>Your name appears across your game profile.</Text>
             <Text style={styles.inputLabel}>Choose your 2D avatar</Text>
             <View style={styles.avatarChoices}>
-              {PIXEL_INVESTORS.map((avatar) => (
+              {avatarOptions.map((avatar) => (
                 <Pressable
                   key={avatar.id}
                   accessibilityRole="button"
@@ -469,8 +503,25 @@ export default function ProfileScreen() {
                   onPress={() => setDraftAvatar(avatar.id)}
                   style={[styles.avatarChoice, draftAvatar === avatar.id && styles.avatarChoiceSelected]}
                 >
-                  <PixelInvestorCharacter animated={false} palette={avatar.palette} />
+                  {renderProfileAvatar(avatar.id, 46)}
                   <Text style={styles.avatarChoiceName}>{avatar.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.inputLabel}>Profile frame</Text>
+            <View style={styles.frameChoices}>
+              {[
+                { id: 'none', name: 'None' },
+                ...(ownedCosmetics.includes('border_frosted') ? [{ id: 'frosted', name: 'Frosted' }] : []),
+              ].map((frame) => (
+                <Pressable
+                  key={frame.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: draftBorder === frame.id }}
+                  onPress={() => setDraftBorder(frame.id)}
+                  style={[styles.frameChoice, draftBorder === frame.id && styles.frameChoiceSelected]}
+                >
+                  <Text style={styles.avatarChoiceName}>{frame.name}</Text>
                 </Pressable>
               ))}
             </View>
@@ -535,6 +586,7 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     justifyContent: 'center',
     marginRight: Layout.spacing.lg,
   },
+  frostedProfileBorder: { borderWidth: 4, borderColor: '#A8C19F' },
   avatarContainerSmall: {
     width: 60,
     height: 60,
@@ -545,9 +597,9 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
     alignSelf: 'center',
     marginRight: 0,
   },
-  avatarChoices: { flexDirection: 'row', gap: Layout.spacing.sm, marginTop: 8, marginBottom: 12 },
+  avatarChoices: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Layout.spacing.sm, marginTop: 8, marginBottom: 12 },
   avatarChoice: {
-    flex: 1,
+    width: '30%',
     alignItems: 'center',
     paddingVertical: 8,
     borderWidth: 1,
@@ -557,6 +609,9 @@ const createStyles = (Colors: typeof BaseColors) => StyleSheet.create({
   },
   avatarChoiceSelected: { borderColor: Colors.primary[500], backgroundColor: Colors.primary[50] },
   avatarChoiceName: { color: Colors.text, fontFamily: 'Nunito-Bold', fontSize: 11 },
+  frameChoices: { flexDirection: 'row', gap: Layout.spacing.sm, marginBottom: Layout.spacing.md },
+  frameChoice: { paddingHorizontal: Layout.spacing.md, paddingVertical: Layout.spacing.sm, borderWidth: 1, borderColor: Colors.border, borderRadius: Layout.borderRadius.pill, backgroundColor: Colors.background },
+  frameChoiceSelected: { borderColor: Colors.primary[500], backgroundColor: Colors.primary[50] },
   profileInfo: {
     flex: 1,
   },

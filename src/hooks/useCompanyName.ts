@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/utils/playerStorage';
+import { updatePlayerProfile } from '@/utils/playerProfiles';
 import { create } from 'zustand';
 
 const COMPANY_NAME_KEY = '@wallnance_company_name';
@@ -62,7 +63,9 @@ const useCompanyNameStore = create<CompanyNameState>((set) => ({
             trimmedName,
             ...previousNames.filter((savedName) => savedName !== previousName && savedName !== trimmedName),
           ])].slice(0, 5);
-          await AsyncStorage.setItem(PLAYER_NAMES_KEY, JSON.stringify(updatedNames));
+          const activeProfileId = await AsyncStorage.getItem('@wallnance_active_player_profile');
+          if (activeProfileId) await updatePlayerProfile(activeProfileId, { name: trimmedName });
+          else await AsyncStorage.setItem(PLAYER_NAMES_KEY, JSON.stringify(updatedNames));
         } catch (syncError) {
           console.error('Could not sync the renamed player with saved profiles:', syncError);
         }

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/utils/playerStorage';
 
 const PORTFOLIO_KEY = '@wallnance_portfolio';
 

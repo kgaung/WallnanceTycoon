@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { create } from 'zustand';
 import { STORAGE_KEYS, saveGameData, loadGameData } from '@/utils/saveGame';
+import type { GameThemeId } from '@/src/constants/Colors';
 
 export interface GameSettings {
   soundEnabled: boolean;
@@ -10,6 +11,7 @@ export interface GameSettings {
   autoSave: boolean;
   hapticFeedback: boolean;
   darkMode: boolean;
+  gameTheme: GameThemeId;
   language: 'en' | 'es' | 'fr' | 'my';
 }
 
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   autoSave: true,
   hapticFeedback: true,
   darkMode: false,
+  gameTheme: 'cozy',
   language: 'en',
 };
 

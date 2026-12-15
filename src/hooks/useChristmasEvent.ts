@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/utils/playerStorage';
 
 export const WINTER_EVENT_ORNAMENTS_REQUIRED = 5;
 export const WINTER_EVENT_COIN_REWARD = 2500;

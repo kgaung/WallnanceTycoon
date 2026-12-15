@@ -1,4 +1,20 @@
 📦 Wallnance Tycoon – Changelog
+[Unreleased]
+
+👥 Replaced the name-only player picker with independent local save profiles. Each town now has separate finance, portfolio, WLC, learning, challenge, reward, settings, event-progress, avatar, and shop data. Existing device data migrates into the active legacy profile; additional legacy names start as clean towns.
+
+🖼️ Login now displays each saved profile's own avatar, including shop-unlocked seasonal characters, instead of using the same sprout placeholder. Profile avatar changes sync to the selected profile record.
+
+🐛 Fixed StartupScreen missing its raw AsyncStorage import while loading the active profile identifier; caught during web preview validation.
+
+✅ Web preview verified Alpha and Beta load through separate save slots, a new Gamma town starts with default funds and 0 lessons/points/WLC, and the login picker renders distinct pixel-character SVGs for saved profiles. Alpha's selected avatar is stored on its own profile, independently of Beta. Shop-equipped avatars also update the login-list avatar record.
+
+🛍️ Added Mochi's Cozy Shop with permanent WLC cosmetics: two original seasonal profile avatars, a frosted profile frame, and two cozy interface themes. Music is not included in the shop.
+
+🔧 Fixed shop purchase buttons remaining disabled by checking the settings hook's actual loading state. Cosmetic purchase now checks ownership and saves the WLC deduction and owned item together, preventing duplicate purchases and reducing partial-save risk. Preview checks showed Snow Mochi deducting 5 WLC and equipping, and a 5-WLC purchase with only 1 WLC being rejected without changing the wallet; these UI checks were before the final atomic-save refactor. The final refactor passes the Expo web export.
+
+🔜 Next: verify legacy-save migration plus cosmetic purchase, theme, avatar, and frame persistence after reload and logout/login; then check the same profile flow in a native build.
+
 [v1.10.0] - 2026-12-15 · Christmas Edition
 
 🐾 Added Mochi's animated tutorial dialogue with an original retro pixel voice effect that follows the Sound Effects setting.

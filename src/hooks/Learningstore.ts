@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/utils/playerStorage';
 
 export const POINTS_TO_WLC_RATE = 75;
 export const POINTS_TO_COINS_RATE = 15;

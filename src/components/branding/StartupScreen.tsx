@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   TextInput,
@@ -17,18 +18,27 @@ import Layout from '../../constants/Layout';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import GameButton from '../buttons/GameButton';
 import { useCompanyName } from '../../hooks/useCompanyName';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ArrowRight, Sprout } from 'lucide-react-native';
+import { ArrowRight } from 'lucide-react-native';
 import WallnanceMark from './WallnanceMark';
-
-const PLAYER_NAMES_KEY = '@wallnance_player_names';
+import PixelInvestorCharacter, { PIXEL_INVESTORS } from '@/src/components/market/PixelInvestorCharacter';
+import SeasonalShopAvatar from '@/src/components/profile/SeasonalShopAvatar';
+import {
+  createPlayerProfile,
+  getPlayerProfiles,
+  updatePlayerProfile,
+  type PlayerProfile,
+} from '@/utils/playerProfiles';
+import { activatePlayerProfile, reloadPlayerApplication } from '@/utils/playerStorage';
+import PlayerStorage from '@/utils/playerStorage';
+import { ACTIVE_PLAYER_PROFILE_KEY } from '@/utils/playerProfiles';
+import { PROFILE_AVATAR_KEY } from '@/src/constants/cosmeticShop';
 
 export default function StartupScreen() {
   const { colors: Colors, styles } = useThemeStyles(createStyles);
   const { width } = useWindowDimensions();
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [nameError, setNameError] = useState('');
-  const [previousPlayers, setPreviousPlayers] = useState<string[]>([]);
+  const [previousPlayers, setPreviousPlayers] = useState<PlayerProfile[]>([]);
   const [isCreatingNewPlayer, setIsCreatingNewPlayer] = useState(false);
   const { setCompanyName: setPlayerName } = useCompanyName();
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -71,57 +81,19 @@ export default function StartupScreen() {
 
   const loadPreviousPlayers = async () => {
     try {
-      const [names, gameData] = await Promise.all([
-        AsyncStorage.getItem(PLAYER_NAMES_KEY),
-        AsyncStorage.getItem('gameData'),
-      ]);
-      let storedNames: string[] = [];
-      if (names) {
-        try {
-          const parsedNames: unknown = JSON.parse(names);
-          if (Array.isArray(parsedNames)) {
-            storedNames = parsedNames
-              .filter((name): name is string => typeof name === 'string' && name.trim().length > 0)
-              .map((name) => name.trim());
-          }
-        } catch (error) {
-          console.error('Error parsing previous player names:', error);
+      let profiles = await getPlayerProfiles();
+      const activeProfileId = await AsyncStorage.getItem(ACTIVE_PLAYER_PROFILE_KEY);
+      const activeProfile = profiles.find((profile) => profile.id === activeProfileId);
+      if (activeProfile) {
+        await activatePlayerProfile(activeProfile, activeProfile.createdAt === new Date(0).toISOString());
+        const savedAvatar = await PlayerStorage.getItem(PROFILE_AVATAR_KEY);
+        if (savedAvatar && savedAvatar !== activeProfile.avatarId) {
+          profiles = await updatePlayerProfile(activeProfile.id, { avatarId: savedAvatar });
         }
       }
-
-      let savedPlayerName = '';
-      if (gameData) {
-        try {
-          const parsedGameData: unknown = JSON.parse(gameData);
-          const playerName =
-            typeof parsedGameData === 'object' &&
-            parsedGameData !== null &&
-            'playerName' in parsedGameData
-              ? parsedGameData.playerName
-              : undefined;
-          savedPlayerName = typeof playerName === 'string' ? playerName.trim() : '';
-        } catch (error) {
-          console.error('Error parsing saved player data:', error);
-        }
-      }
-      const players = [...new Set([savedPlayerName, ...storedNames].filter(Boolean))].slice(0, 5);
-
-      setPreviousPlayers(players);
-      if (savedPlayerName && !storedNames.includes(savedPlayerName)) {
-        await AsyncStorage.setItem(PLAYER_NAMES_KEY, JSON.stringify(players));
-      }
+      setPreviousPlayers(profiles);
     } catch (error) {
-      console.error('Error loading previous names:', error);
-    }
-  };
-
-  const savePreviousPlayer = async (name: string) => {
-    try {
-      const updatedPlayers = [...new Set([name, ...previousPlayers])].slice(0, 5);
-      await AsyncStorage.setItem(PLAYER_NAMES_KEY, JSON.stringify(updatedPlayers));
-      setPreviousPlayers(updatedPlayers);
-    } catch (error) {
-      console.error('Error saving previous names:', error);
+      console.error('Error loading saved player profiles:', error);
     }
   };
   
@@ -139,34 +111,35 @@ export default function StartupScreen() {
 
     setNameError('');
     try {
-      // Removed await AsyncStorage.clear(); to prevent wiping all app state
+      const profile = await createPlayerProfile(name);
+      const switched = await activatePlayerProfile(profile);
       await setPlayerName(name);
-      await savePreviousPlayer(name);
-      const newGameData = {
-        coins: 1000000,
-        playerName: name,
-      };
-      await AsyncStorage.setItem('gameData', JSON.stringify(newGameData));
-      router.replace('/(tabs)');
+      await PlayerStorage.setItem('gameData', JSON.stringify({ coins: 1000000, playerName: name, portfolio: {} }));
+      if (!switched) {
+        router.replace('/(tabs)');
+      } else {
+        await reloadPlayerApplication();
+      }
     } catch {
       setNameError('Failed to save player name. Please try again.');
     }
   };
 
-  const handleSelectPreviousPlayer = async (name: string) => {
+  const handleSelectPreviousPlayer = async (profile: PlayerProfile) => {
     try {
-      await setPlayerName(name);
-      await savePreviousPlayer(name);
-      const existingGameData = await AsyncStorage.getItem('gameData');
+      const switched = await activatePlayerProfile(profile, profile.createdAt === new Date(0).toISOString());
+      await setPlayerName(profile.name);
+      const existingGameData = await PlayerStorage.getItem('gameData');
       if (!existingGameData) {
         const defaultData = {
           coins: 1000000,
-          playerName: name,
+          playerName: profile.name,
           portfolio: {},
         };
-        await AsyncStorage.setItem('gameData', JSON.stringify(defaultData));
+        await PlayerStorage.setItem('gameData', JSON.stringify(defaultData));
       }
-      router.replace('/(tabs)');
+      if (!switched) router.replace('/(tabs)');
+      else await reloadPlayerApplication();
     } catch {
       setNameError('Failed to select player. Please try again.');
     }
@@ -250,23 +223,30 @@ export default function StartupScreen() {
             <View style={styles.previousNamesContainer}>
               <Text style={styles.previousNamesEyebrow}>YOUR LITTLE MARKET IS WAITING</Text>
               <Text style={styles.previousNamesTitle}>
-                Welcome back, {previousPlayers[0]}!
+                Welcome back, {previousPlayers[0].name}!
               </Text>
               <Text style={styles.previousNamesHint}>Choose a player and pick up where you left off.</Text>
-              {previousPlayers.map((name) => (
+              {previousPlayers.map((profile) => (
                 <TouchableOpacity
-                  key={name}
+                  key={profile.id}
                   style={styles.previousNameButton}
-                  onPress={() => handleSelectPreviousPlayer(name)}
+                  onPress={() => handleSelectPreviousPlayer(profile)}
                   accessibilityRole="button"
-                  accessibilityLabel={`Continue as ${name}`}
+                  accessibilityLabel={`Continue as ${profile.name}`}
                 >
                   <View style={styles.previousPlayerIcon}>
-                    <Sprout size={22} color={Colors.primary[600]} />
+                    {profile.avatarId === 'seasonal_snow_mochi' || profile.avatarId === 'seasonal_gingerbread' ? (
+                      <SeasonalShopAvatar avatarId={profile.avatarId} size={48} />
+                    ) : (
+                      <PixelInvestorCharacter
+                        animated={false}
+                        palette={PIXEL_INVESTORS.find((avatar) => avatar.id === profile.avatarId)?.palette ?? PIXEL_INVESTORS[0].palette}
+                      />
+                    )}
                   </View>
                   <View style={styles.previousPlayerCopy}>
-                    <Text numberOfLines={1} style={styles.previousNameText}>{name}</Text>
-                    <Text style={styles.previousPlayerHint}>Continue your town</Text>
+                    <Text numberOfLines={1} style={styles.previousNameText}>{profile.name}</Text>
+                    <Text style={styles.previousPlayerHint}>Continue this town</Text>
                   </View>
                   <ArrowRight size={20} color={Colors.secondary[700]} />
                 </TouchableOpacity>

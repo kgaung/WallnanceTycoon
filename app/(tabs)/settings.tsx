@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useCompanyName } from '@/src/hooks/useCompanyName';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '@/utils/playerStorage';
 import { View, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions, Switch, Alert } from 'react-native';
 import Text from '@/src/components/LocalizedText';
 import BaseColors from '@/src/constants/Colors';
 import { useThemeStyles } from '@/src/hooks/settings/useThemeColors';
 import Layout from '@/src/constants/Layout';
-import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, Users, Vibrate, Moon, Globe, Save } from 'lucide-react-native';
+import { Volume2, Music, Bell, RefreshCw, Shield, FileText, BookOpen, Users, Vibrate, Moon, Globe, Save, ShoppingBag } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useSettings } from '@/src/hooks/settings/useSettings';
 import { useTranslation } from '@/src/hooks/settings/translations';
@@ -284,6 +284,21 @@ export default function SettingsScreen() {
           <Text style={[styles.sectionTitle, isSmallScreen && styles.sectionTitleSmall]}>
             Account
           </Text>
+
+          <TouchableOpacity
+            style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
+            onPress={() => router.push('/shop')}
+          >
+            <View style={styles.settingLeft}>
+              <ShoppingBag size={isSmallScreen ? 16 : 20} color={Colors.primary[600]} />
+              <Text style={[styles.settingLabel, isSmallScreen && styles.settingLabelSmall]}>
+                Mochi's Cozy Shop
+              </Text>
+            </View>
+            <Text style={[styles.settingValue, isSmallScreen && styles.settingValueSmall]}>
+              Spend WLC
+            </Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.settingItem, isSmallScreen && styles.settingItemSmall]}
